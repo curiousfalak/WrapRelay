@@ -1,0 +1,274 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: WrapRelay - serverless CQRS-lite on API Gateway HTTP API, Lambda and DynamoDB.
+
+Parameters:
+  DemoMode:
+    Type: String
+    Default: 'false'
+    AllowedValues: ['true', 'false']
+    Description: Enables POST /reset and POST /demo/expire-claim/{id}. Keep false outside demos.
+  AllowedOrigin:
+    Type: String
+    Default: '*'
+    Description: CORS origin. Set to the Amplify domain after first frontend deploy.
+
+Globals:
+  Function:
+    Runtime: nodejs22.x
+    Architectures: [arm64]
+    MemorySize: 256
+    Timeout: 10
+    Environment:
+      Variables:
+        HUBS_TABLE: !Ref HubsTable
+        SHELTERS_TABLE: !Ref SheltersTable
+        CLAIMS_TABLE: !Ref ClaimsTable
+        REQUESTS_TABLE: !Ref RequestsTable
+        DEMO_MODE: !Ref DemoMode
+    LoggingConfig:
+      LogFormat: JSON
+
+Resources:
+  Api:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      CorsConfiguration:
+        AllowOrigins: [!Ref AllowedOrigin]
+        AllowMethods: [GET, POST, PATCH, OPTIONS]
+        AllowHeaders: [content-type, idempotency-key]
+        MaxAge: 600
+
+  HubsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: hubId, AttributeType: S }
+        - { AttributeName: itemType, AttributeType: S }
+      KeySchema:
+        - { AttributeName: hubId, KeyType: HASH }
+        - { AttributeName: itemType, KeyType: RANGE }
+
+  SheltersTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: shelterId, AttributeType: S }
+        - { AttributeName: itemType, AttributeType: S }
+        - { AttributeName: cityItemPk, AttributeType: S }
+      KeySchema:
+        - { AttributeName: shelterId, KeyType: HASH }
+        - { AttributeName: itemType, KeyType: RANGE }
+      GlobalSecondaryIndexes:
+        - IndexName: GSI_OpenNeeds
+          KeySchema:
+            - { AttributeName: cityItemPk, KeyType: HASH }
+            - { AttributeName: shelterId, KeyType: RANGE }
+          Projection: { ProjectionType: ALL }
+
+  ClaimsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: claimId, AttributeType: S }
+        - { AttributeName: shelterId, AttributeType: S }
+        - { AttributeName: itemTypeStatus, AttributeType: S }
+      KeySchema:
+        - { AttributeName: claimId, KeyType: HASH }
+      GlobalSecondaryIndexes:
+        - IndexName: GSI_ByShelter
+          KeySchema:
+            - { AttributeName: shelterId, KeyType: HASH }
+            - { AttributeName: itemTypeStatus, KeyType: RANGE }
+          Projection: { ProjectionType: ALL }
+      TimeToLiveSpecification:
+        AttributeName: ttl
+        Enabled: true
+
+  RequestsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: requestKey, AttributeType: S }
+      KeySchema:
+        - { AttributeName: requestKey, KeyType: HASH }
+      TimeToLiveSpecification:
+        AttributeName: ttl
+        Enabled: true
+
+  GetStateLogs:
+    Type: AWS::Logs::LogGroup
+    Properties: { RetentionInDays: 7 }
+  ClaimBundleLogs:
+    Type: AWS::Logs::LogGroup
+    Properties: { RetentionInDays: 7 }
+  UpdateStatusLogs:
+    Type: AWS::Logs::LogGroup
+    Properties: { RetentionInDays: 7 }
+  UpdateNeedLogs:
+    Type: AWS::Logs::LogGroup
+    Properties: { RetentionInDays: 7 }
+  RerouteClaimLogs:
+    Type: AWS::Logs::LogGroup
+    Properties: { RetentionInDays: 7 }
+  ResetDemoLogs:
+    Type: AWS::Logs::LogGroup
+    Properties: { RetentionInDays: 7 }
+
+  GetStateFunction:
+    Type: AWS::Serverless::Function
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        Format: esm
+        Target: es2022
+        Minify: true
+        Sourcemap: false
+        External: ["@aws-sdk/*"]
+        EntryPoints: [getState.ts]
+    Properties:
+      Handler: getState.handler
+      CodeUri: src/handlers/
+      LoggingConfig: { LogGroup: !Ref GetStateLogs, LogFormat: JSON }
+      Policies:
+        - DynamoDBReadPolicy: { TableName: !Ref HubsTable }
+        - DynamoDBReadPolicy: { TableName: !Ref SheltersTable }
+        - DynamoDBReadPolicy: { TableName: !Ref ClaimsTable }
+      Events:
+        Get:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: GET, Path: /state }
+
+  ClaimBundleFunction:
+    Type: AWS::Serverless::Function
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        Format: esm
+        Target: es2022
+        Minify: true
+        Sourcemap: false
+        External: ["@aws-sdk/*"]
+        EntryPoints: [claimBundle.ts]
+    Properties:
+      Handler: claimBundle.handler
+      CodeUri: src/handlers/
+      LoggingConfig: { LogGroup: !Ref ClaimBundleLogs, LogFormat: JSON }
+      Policies:
+        - DynamoDBCrudPolicy: { TableName: !Ref HubsTable }
+        - DynamoDBCrudPolicy: { TableName: !Ref SheltersTable }
+        - DynamoDBCrudPolicy: { TableName: !Ref ClaimsTable }
+        - DynamoDBCrudPolicy: { TableName: !Ref RequestsTable }
+      Events:
+        Post:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: POST, Path: /claim }
+
+  UpdateStatusFunction:
+    Type: AWS::Serverless::Function
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        Format: esm
+        Target: es2022
+        Minify: true
+        Sourcemap: false
+        External: ["@aws-sdk/*"]
+        EntryPoints: [updateStatus.ts]
+    Properties:
+      Handler: updateStatus.handler
+      CodeUri: src/handlers/
+      LoggingConfig: { LogGroup: !Ref UpdateStatusLogs, LogFormat: JSON }
+      Policies:
+        - DynamoDBCrudPolicy: { TableName: !Ref HubsTable }
+        - DynamoDBCrudPolicy: { TableName: !Ref SheltersTable }
+        - DynamoDBCrudPolicy: { TableName: !Ref ClaimsTable }
+        - DynamoDBCrudPolicy: { TableName: !Ref RequestsTable }
+      Events:
+        Patch:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: PATCH, Path: '/claim/{id}/status' }
+
+  UpdateNeedFunction:
+    Type: AWS::Serverless::Function
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        Format: esm
+        Target: es2022
+        Minify: true
+        Sourcemap: false
+        External: ["@aws-sdk/*"]
+        EntryPoints: [updateNeed.ts]
+    Properties:
+      Handler: updateNeed.handler
+      CodeUri: src/handlers/
+      LoggingConfig: { LogGroup: !Ref UpdateNeedLogs, LogFormat: JSON }
+      Policies:
+        - DynamoDBCrudPolicy: { TableName: !Ref HubsTable }
+        - DynamoDBCrudPolicy: { TableName: !Ref SheltersTable }
+        - DynamoDBCrudPolicy: { TableName: !Ref ClaimsTable }
+      Events:
+        Patch:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: PATCH, Path: '/shelter/{id}/need' }
+
+  RerouteClaimFunction:
+    Type: AWS::Serverless::Function
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        Format: esm
+        Target: es2022
+        Minify: true
+        Sourcemap: false
+        External: ["@aws-sdk/*"]
+        EntryPoints: [rerouteClaim.ts]
+    Properties:
+      Handler: rerouteClaim.handler
+      CodeUri: src/handlers/
+      LoggingConfig: { LogGroup: !Ref RerouteClaimLogs, LogFormat: JSON }
+      Policies:
+        - DynamoDBCrudPolicy: { TableName: !Ref SheltersTable }
+        - DynamoDBCrudPolicy: { TableName: !Ref ClaimsTable }
+        - DynamoDBCrudPolicy: { TableName: !Ref RequestsTable }
+      Events:
+        Post:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: POST, Path: '/claim/{id}/reroute' }
+
+  ResetDemoFunction:
+    Type: AWS::Serverless::Function
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        Format: esm
+        Target: es2022
+        Minify: true
+        Sourcemap: false
+        External: ["@aws-sdk/*"]
+        EntryPoints: [resetDemo.ts]
+    Properties:
+      Handler: resetDemo.handler
+      CodeUri: src/handlers/
+      LoggingConfig: { LogGroup: !Ref ResetDemoLogs, LogFormat: JSON }
+      Policies:
+        - DynamoDBCrudPolicy: { TableName: !Ref HubsTable }
+        - DynamoDBCrudPolicy: { TableName: !Ref SheltersTable }
+        - DynamoDBCrudPolicy: { TableName: !Ref ClaimsTable }
+        - DynamoDBCrudPolicy: { TableName: !Ref RequestsTable }
+      Events:
+        Reset:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: POST, Path: /reset }
+        ExpireClaim:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: POST, Path: '/demo/expire-claim/{id}' }
+
+Outputs:
+  ApiUrl:
+    Value: !Sub 'https://${Api}.execute-api.${AWS::Region}.${AWS::URLSuffix}'
