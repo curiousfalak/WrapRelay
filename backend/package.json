@@ -7,6 +7,7 @@
     "test": "vitest run",
     "db:up": "docker compose up -d dynamodb-local",
     "db:down": "docker compose down",
+    "test:local": "npm run db:up && vitest run",
     "dev": "tsx watch src/localServer.ts",
     "seed": "tsx src/seed.ts",
     "build": "sam build",
