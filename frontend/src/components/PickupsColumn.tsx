@@ -14,105 +14,133 @@ interface Props {
 
 const ACTIVE = new Set(['RESERVED', 'IN_TRANSIT', 'REROUTE_REQUIRED']);
 
-const fmt = (sec: number) => {
+const fmtMin = (sec: number) => {
   const s = Math.max(0, Math.floor(sec));
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  return m > 0 ? `${m}m left` : `${r}s left`;
 };
 
-function Btn({ children, onClick, disabled, tone = 'dark' }: { children: React.ReactNode; onClick: () => void; disabled?: boolean; tone?: 'dark' | 'light' | 'amber' }) {
-  const tones = {
-    dark: 'bg-slate-900 text-white enabled:hover:bg-slate-700',
-    light: 'border border-slate-300 bg-white text-slate-700 enabled:hover:bg-slate-100',
-    amber: 'bg-amber-600 text-white enabled:hover:bg-amber-500',
-  };
-  return (
-    <button disabled={disabled} onClick={onClick} className={`rounded-md px-3 py-1.5 text-xs font-medium transition disabled:opacity-40 ${tones[tone]}`}>
-      {children}
-    </button>
-  );
-}
+const itemWord = (itemType: string, qty: number, cap = false) => {
+  const base = itemType === 'BLANKET' ? (cap ? 'Blanket' : 'blanket') : cap ? 'Jacket' : 'jacket';
+  return qty === 1 ? base : `${base}s`;
+};
 
 export function PickupsColumn({ claims, shelterNames, hubNames, role, nowSec, busy, onStatus, onReroute }: Props) {
   const active = claims.filter((c) => ACTIVE.has(c.status)).sort((a, b) => b.updatedAt - a.updatedAt);
+  const reroutes = active.filter((c) => c.status === 'REROUTE_REQUIRED');
+  const routine = active.filter((c) => c.status !== 'REROUTE_REQUIRED');
 
   return (
     <div className="space-y-3">
-      <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">3. Active Pickups</h2>
-      {active.length === 0 && <p className="rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">No active pickups. Claim a bundle from a hub.</p>}
+      <h2 className="text-xs font-semibold uppercase tracking-wider text-[#646875]">Active Pickups</h2>
 
-      {active.map((c) => {
+      {active.length === 0 && (
+        <p className="rounded-2xl border border-dashed border-[#E4E4EA] bg-white/70 p-6 text-center text-sm text-[#646875]">
+          No active pickups. Claim a bundle from a hub.
+        </p>
+      )}
+
+      {reroutes.map((c) => {
         const owner = c.volunteerId === role;
-        const volunteer = isVolunteer(role);
-        const left = c.claimExpiresAt - nowSec;
-        const expired = c.status === 'RESERVED' && left <= 0;
-        const route = `${hubNames[c.hubId] ?? c.hubId} → ${shelterNames[c.shelterId] ?? c.shelterId}`;
-
-        if (c.status === 'REROUTE_REQUIRED') {
-          const target = c.suggestedShelterId ? (shelterNames[c.suggestedShelterId] ?? c.suggestedShelterId) : null;
-          return (
-            <section key={c.claimId} className="rounded-xl border border-amber-300 bg-amber-50 p-4">
-              <div className="flex items-center justify-between">
-                <h3 className="font-semibold text-amber-900">Reroute Needed</h3>
-                <span className="text-xs text-amber-800">{c.volunteerId}</span>
-              </div>
-              <p className="mt-1 text-sm text-amber-900">
-                {c.quantity} {c.itemType.toLowerCase()}{c.quantity === 1 ? '' : 's'} · {route}
-              </p>
-              <p className="mt-1 text-sm text-amber-900">
-                {c.excessQty} no longer needed there.{' '}
-                {target ? `Closest open need: ${target}${c.suggestedDistanceKm != null ? ` (${c.suggestedDistanceKm.toFixed(1)} km)` : ''}.` : 'No shelter has an open need.'}
-              </p>
-              <div className="mt-3 flex flex-wrap gap-2">
-                {target && (
-                  <Btn tone="amber" disabled={!owner || busy} onClick={() => onReroute(c)}>
-                    Reroute {c.excessQty} to {target}
-                  </Btn>
-                )}
-                <Btn tone="light" disabled={!owner || busy} onClick={() => onStatus(c, 'RETURN_EXCESS')}>
-                  Return to Hub
-                </Btn>
-              </div>
-            </section>
-          );
-        }
+        const hubName = hubNames[c.hubId] ?? c.hubId;
+        const shelterName = shelterNames[c.shelterId] ?? c.shelterId;
+        const target = c.suggestedShelterId ? (shelterNames[c.suggestedShelterId] ?? c.suggestedShelterId) : null;
 
         return (
-          <section key={c.claimId} className="rounded-xl border border-slate-200 bg-white p-4">
-            <div className="flex items-center justify-between">
-              <h3 className="font-semibold">
-                {c.quantity} {c.itemType.toLowerCase()}{c.quantity === 1 ? '' : 's'}
+          <section key={c.claimId} className="rounded-2xl border border-amber-300 bg-amber-50/90 p-5 shadow-[0_1px_2px_rgba(0,0,0,0.02)]">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold text-amber-950">
+                ⚠ Reroute Needed · {c.excessQty} extra {itemWord(c.itemType, c.excessQty)}
               </h3>
-              <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${c.status === 'RESERVED' ? 'bg-amber-100 text-amber-800' : 'bg-sky-100 text-sky-800'}`}>
-                {c.status === 'RESERVED' ? 'Reserved' : 'In transit'}
-              </span>
+              <span className="text-xs font-medium text-amber-800">{c.volunteerId}</span>
             </div>
-            <p className="mt-1 text-sm text-slate-600">{route}</p>
-            <p className="text-xs text-slate-500">{c.volunteerId}</p>
-            {c.status === 'RESERVED' && (
-              <p className={`mt-1 text-sm font-medium tabular-nums ${expired ? 'text-red-600' : 'text-slate-700'}`}>
-                {expired ? 'Lease expired' : `Lease ${fmt(left)}`}
-              </p>
-            )}
-            <div className="mt-3 flex flex-wrap gap-2">
-              {c.status === 'RESERVED' && (
-                <>
-                  <Btn disabled={!owner || expired || busy} onClick={() => onStatus(c, 'IN_TRANSIT')}>
-                    Picked Up
-                  </Btn>
-                  <Btn tone="light" disabled={!volunteer || (!owner && !expired) || busy} onClick={() => onStatus(c, 'RELEASED')}>
-                    Release
-                  </Btn>
-                </>
+            <p className="mt-1.5 text-xs font-medium text-[#0E0F12]">
+              {hubName} → {shelterName}
+              {target ? ` → ${target}` : ''}
+              {c.suggestedDistanceKm != null ? ` · ${c.suggestedDistanceKm.toFixed(1)} km` : ''}
+            </p>
+            <p className="mt-1 text-xs text-amber-900">{shelterName}&apos;s need decreased mid-route.</p>
+            <div className="mt-4 flex flex-wrap items-center gap-3">
+              {target && (
+                <button
+                  disabled={!owner || busy}
+                  onClick={() => onReroute(c)}
+                  className="rounded-full bg-[#4F46E5] px-4 py-1.5 text-xs font-medium text-white transition enabled:hover:bg-indigo-700 disabled:opacity-40"
+                >
+                  Reroute
+                </button>
               )}
-              {c.status === 'IN_TRANSIT' && (
-                <Btn disabled={!owner || busy} onClick={() => onStatus(c, 'DELIVERED')}>
-                  Mark Delivered
-                </Btn>
-              )}
+              <button
+                disabled={!owner || busy}
+                onClick={() => onStatus(c, 'RETURN_EXCESS')}
+                className="text-xs font-medium text-[#646875] transition enabled:hover:text-[#0E0F12] disabled:opacity-40"
+              >
+                Return
+              </button>
             </div>
           </section>
         );
       })}
+
+      {routine.length > 0 && (
+        <section className="divide-y divide-[#ECECF2] rounded-2xl border border-[#E4E4EA] bg-white shadow-[0_1px_2px_rgba(0,0,0,0.02)]">
+          {routine.map((c) => {
+            const owner = c.volunteerId === role;
+            const volunteer = isVolunteer(role);
+            const left = c.claimExpiresAt - nowSec;
+            const expired = c.status === 'RESERVED' && left <= 0;
+            const route = `${hubNames[c.hubId] ?? c.hubId} → ${shelterNames[c.shelterId] ?? c.shelterId}`;
+
+            return (
+              <div key={c.claimId} className="flex items-center justify-between gap-3 p-4">
+                <div className="min-w-0">
+                  <h3 className="text-sm font-semibold text-[#0E0F12]">
+                    {c.quantity} {itemWord(c.itemType, c.quantity, true)} ·{' '}
+                    <span className={c.status === 'RESERVED' ? (expired ? 'text-rose-600' : 'text-[#0E0F12]') : 'text-[#0E0F12]'}>
+                      {c.status === 'RESERVED' ? (expired ? 'Expired' : `Reserved · ${fmtMin(left)}`) : 'In Transit'}
+                    </span>
+                  </h3>
+                  <p className="mt-0.5 truncate text-xs text-[#646875]">
+                    {route} · {c.volunteerId}
+                  </p>
+                </div>
+
+                <div className="flex shrink-0 items-center gap-2">
+                  {c.status === 'RESERVED' && (
+                    <>
+                      <button
+                        disabled={!owner || expired || busy}
+                        onClick={() => onStatus(c, 'IN_TRANSIT')}
+                        className="rounded-full border border-[#E4E4EA] bg-white px-3.5 py-1.5 text-xs font-medium text-[#0E0F12] transition enabled:hover:bg-[#F7F7F9] disabled:opacity-40"
+                      >
+                        Picked Up
+                      </button>
+                      <button
+                        disabled={!volunteer || (!owner && !expired) || busy}
+                        onClick={() => onStatus(c, 'RELEASED')}
+                        className="text-xs font-medium text-[#646875] transition enabled:hover:text-[#0E0F12] disabled:opacity-40"
+                        title="Release reservation back to hub"
+                      >
+                        Release
+                      </button>
+                    </>
+                  )}
+                  {c.status === 'IN_TRANSIT' && (
+                    <button
+                      disabled={!owner || busy}
+                      onClick={() => onStatus(c, 'DELIVERED')}
+                      className="rounded-full border border-[#E4E4EA] bg-white px-3.5 py-1.5 text-xs font-medium text-[#0E0F12] transition enabled:hover:bg-[#F7F7F9] disabled:opacity-40"
+                    >
+                      Delivered
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </section>
+      )}
     </div>
   );
 }

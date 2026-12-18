@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react';
 import { api, API_MISCONFIGURED, describe, type ApiResult, type ClaimBody } from './api';
-import { ConservationBars } from './components/ConservationBars';
 import { DemoDrawer } from './components/DemoDrawer';
 import { Header } from './components/Header';
 import { HubsColumn } from './components/HubsColumn';
@@ -58,18 +57,30 @@ export default function App() {
   }
 
   return (
-    <main className="mx-auto max-w-6xl space-y-4 px-4 pb-10 pt-6">
+    <main className="mx-auto max-w-6xl space-y-5 px-4 py-6 sm:px-6">
       <Header role={role} onRole={setRole} online={!error} />
-      <ConservationBars state={state} />
+      <DemoDrawer state={state} refresh={refresh} />
 
       {notice && (
-        <div role="status" className={`rounded-lg px-3 py-2 text-sm ${notice.ok ? 'bg-emerald-50 text-emerald-800' : 'bg-red-50 text-red-800'}`}>
+        <div
+          role="status"
+          className={`rounded-xl border px-4 py-2.5 text-sm font-medium ${
+            notice.ok
+              ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+              : 'border-rose-200 bg-rose-50 text-rose-800'
+          }`}
+        >
           {notice.text}
         </div>
       )}
 
-      <div className="grid gap-4 lg:grid-cols-3">
-        <HubsColumn state={state} role={role} busy={busy} onClaim={(b: ClaimBody) => void run('Bundle reserved. Lease is 30 minutes.', () => api.claim(b))} />
+      <div className="grid items-start gap-5 lg:grid-cols-3">
+        <HubsColumn
+          state={state}
+          role={role}
+          busy={busy}
+          onClaim={(b: ClaimBody) => void run('Bundle reserved. Lease is 30 minutes.', () => api.claim(b))}
+        />
         <SheltersColumn
           state={state}
           role={role}
@@ -101,19 +112,26 @@ export default function App() {
           busy={busy}
           onStatus={(c: Claim, next) =>
             void run(
-              { IN_TRANSIT: 'Picked up. Safe travels!', DELIVERED: 'Delivered.', RELEASED: 'Released back to the hub.', RETURN_EXCESS: 'Excess returned to the hub.' }[next],
+              {
+                IN_TRANSIT: 'Picked up. Safe travels!',
+                DELIVERED: 'Delivered.',
+                RELEASED: 'Released back to the hub.',
+                RETURN_EXCESS: 'Excess returned to the hub.',
+              }[next],
               () => api.status(c.claimId, { volunteerId: role, nextStatus: next }),
             )
           }
           onReroute={(c: Claim) =>
             void run('Rerouted. The new leg is in transit.', () =>
-              api.reroute(c.claimId, { volunteerId: role, targetShelterId: c.suggestedShelterId ?? '', rerouteQty: c.excessQty }),
+              api.reroute(c.claimId, {
+                volunteerId: role,
+                targetShelterId: c.suggestedShelterId ?? '',
+                rerouteQty: c.excessQty,
+              }),
             )
           }
         />
       </div>
-
-      <DemoDrawer state={state} refresh={refresh} />
     </main>
   );
 }

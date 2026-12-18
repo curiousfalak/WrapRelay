@@ -7,6 +7,12 @@ interface Props {
   onNeed: (shelterId: string, itemType: ItemType, newRequestedQty: number, expectedShelterVersion: number) => void;
 }
 
+function tierFor(urgency: number) {
+  if (urgency >= 5) return { label: 'Critical', dot: 'bg-rose-500', pill: 'bg-rose-50 text-rose-700' };
+  if (urgency === 4) return { label: 'Urgent', dot: 'bg-amber-500', pill: 'bg-amber-50 text-amber-800' };
+  return { label: 'Moderate', dot: 'bg-slate-400', pill: 'bg-slate-100 text-slate-600' };
+}
+
 export function SheltersColumn({ state, role, busy, onNeed }: Props) {
   const ids = [...new Set(state.shelters.map((s) => s.shelterId))];
   const first = (id: string) => state.shelters.find((s) => s.shelterId === id);
@@ -14,59 +20,74 @@ export function SheltersColumn({ state, role, busy, onNeed }: Props) {
 
   return (
     <div className="space-y-3">
-      <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">2. Shelters</h2>
-      {ids.map((id) => {
-        const rows = state.shelters.filter((s) => s.shelterId === id);
-        const editable = role === 'Shelter Alpha' && id === 'shelter-alpha';
-        return (
-          <section key={id} className="rounded-xl border border-slate-200 bg-white p-4">
-            <div className="flex items-center justify-between">
-              <h3 className="font-semibold">{first(id)?.shelterName}</h3>
-              <span className="rounded-full bg-rose-50 px-2 py-0.5 text-xs font-medium text-rose-700">urgency {first(id)?.urgency}/5</span>
-            </div>
-            <div className="mt-2 space-y-2">
-              {ITEM_TYPES.map((t) => {
-                const s = rows.find((r) => r.itemType === t);
-                if (!s) return null;
-                const covered = s.requestedQty === 0 ? 100 : ((s.allocatedQty + s.deliveredQty) / s.requestedQty) * 100;
-                return (
-                  <div key={t} className="rounded-lg bg-slate-50 p-2 text-sm">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs text-slate-500">{t}</span>
-                      {editable && (
-                        <div className="inline-flex items-center gap-1">
-                          <button
-                            disabled={busy || s.requestedQty <= 0}
-                            onClick={() => onNeed(id, t, s.requestedQty - 1, s.version)}
-                            className="h-6 w-6 rounded border border-slate-300 bg-white leading-none disabled:opacity-40"
-                            aria-label={`Decrease ${t} need`}
-                          >
-                            −
-                          </button>
-                          <button
-                            disabled={busy}
-                            onClick={() => onNeed(id, t, s.requestedQty + 1, s.version)}
-                            className="h-6 w-6 rounded border border-slate-300 bg-white leading-none disabled:opacity-40"
-                            aria-label={`Increase ${t} need`}
-                          >
-                            +
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                    <p className="font-semibold">
-                      {s.unmetQty} unmet <span className="text-xs font-normal text-slate-500">of {s.requestedQty} · {s.deliveredQty} delivered</span>
-                    </p>
-                    <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-200">
-                      <div className="h-full bg-emerald-500 transition-all" style={{ width: `${Math.min(covered, 100)}%` }} />
-                    </div>
+      <h2 className="text-xs font-semibold uppercase tracking-wider text-[#646875]">Shelters</h2>
+      <section className="divide-y divide-[#ECECF2] rounded-2xl border border-[#E4E4EA] bg-white shadow-[0_1px_2px_rgba(0,0,0,0.02)]">
+        {ids.map((id) => {
+          const b = state.shelters.find((s) => s.shelterId === id && s.itemType === 'BLANKET');
+          const j = state.shelters.find((s) => s.shelterId === id && s.itemType === 'JACKET');
+          const meta = first(id);
+          const tier = tierFor(meta?.urgency ?? 3);
+          const editable = role === 'Shelter Alpha' && id === 'shelter-alpha';
+
+          const totalReq = (b?.requestedQty ?? 0) + (j?.requestedQty ?? 0);
+          const totalCovered = (b?.allocatedQty ?? 0) + (b?.deliveredQty ?? 0) + (j?.allocatedQty ?? 0) + (j?.deliveredQty ?? 0);
+          const pct = totalReq === 0 ? 100 : Math.min((totalCovered / totalReq) * 100, 100);
+
+          return (
+            <div key={id} className="p-4">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h3 className="text-sm font-semibold text-[#0E0F12]">{meta?.shelterName}</h3>
+                  <span className={`mt-1.5 inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-medium ${tier.pill}`}>
+                    <span className={`h-1.5 w-1.5 rounded-full ${tier.dot}`} />
+                    {tier.label}
+                  </span>
+                </div>
+
+                <div className="flex-1 text-right">
+                  <p className="text-xs tabular-nums text-[#0E0F12]">
+                    {b?.unmetQty ?? 0} blankets · {j?.unmetQty ?? 0} jackets needed
+                  </p>
+                  <div className="mt-2.5 ml-auto h-1.5 max-w-[180px] overflow-hidden rounded-full bg-slate-100">
+                    <div className="h-full bg-[#111217] transition-all" style={{ width: `${pct}%` }} />
                   </div>
-                );
-              })}
+                </div>
+              </div>
+
+              {editable && (
+                <div className="mt-3 flex flex-wrap gap-2 border-t border-[#F1F1F5] pt-3">
+                  {ITEM_TYPES.map((t) => {
+                    const s = t === 'BLANKET' ? b : j;
+                    if (!s) return null;
+                    return (
+                      <div key={t} className="inline-flex items-center gap-1.5 rounded-full border border-[#E4E4EA] bg-[#FAFAFC] px-2.5 py-1 text-xs">
+                        <span className="font-medium text-[#0E0F12]">{t === 'BLANKET' ? 'Blankets' : 'Jackets'}:</span>
+                        <span className="tabular-nums text-[#646875]">{s.requestedQty}</span>
+                        <button
+                          disabled={busy || s.requestedQty <= 0}
+                          onClick={() => onNeed(id, t, s.requestedQty - 1, s.version)}
+                          className="ml-1 h-5 w-5 rounded-full border border-[#E4E4EA] bg-white text-[#0E0F12] hover:bg-slate-100 leading-none disabled:opacity-40"
+                          aria-label={`Decrease ${t} need`}
+                        >
+                          −
+                        </button>
+                        <button
+                          disabled={busy}
+                          onClick={() => onNeed(id, t, s.requestedQty + 1, s.version)}
+                          className="h-5 w-5 rounded-full border border-[#E4E4EA] bg-white text-[#0E0F12] hover:bg-slate-100 leading-none disabled:opacity-40"
+                          aria-label={`Increase ${t} need`}
+                        >
+                          +
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
-          </section>
-        );
-      })}
+          );
+        })}
+      </section>
     </div>
   );
 }
