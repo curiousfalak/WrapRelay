@@ -140,8 +140,7 @@ export function DemoDrawer({ state, refresh }: Props) {
             </p>
           )}
           <pre className="mt-3 max-h-40 overflow-auto rounded-md bg-slate-900 p-3 font-mono text-xs leading-relaxed text-slate-100">
-            {log.length ? log.join('
-') : 'Click any test above to inspect live AWS Lambda + DynamoDB responses.'}
+            {log.length ? log.join('\n') : 'Click any test above to inspect live AWS Lambda + DynamoDB responses.'}
           </pre>
         </div>
       )}
