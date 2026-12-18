@@ -1,3 +1,4 @@
+import './lib/localEnv';
 import { createServer } from 'node:http';
 import { makeEvent } from './lib/event';
 import type { Handler } from './lib/http';
