@@ -9,10 +9,10 @@ interface Props {
 
 export function Header({ role, onRole, online }: Props) {
   return (
-    <header className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E4E4EA] bg-white px-5 py-3.5 shadow-[0_1px_2px_rgba(0,0,0,0.02)]">
+    <header className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#E4E4EA] bg-white px-5 py-3.5 shadow-[0_1px_2px_rgba(0,0,0,0.02)]">
       <div className="flex items-center gap-3">
         <div
-          className="grid h-9 w-9 place-items-center rounded-xl border border-[#E4E4EA] bg-[#FAFAFC] text-[#111217]"
+          className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-[#E4E4EA] bg-[#FAFAFC] text-[#111217]"
           aria-hidden="true"
         >
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -21,12 +21,12 @@ export function Header({ role, onRole, online }: Props) {
             <path d="M12 3l9 9-9 9-9-9 9-9z" />
           </svg>
         </div>
-        <div>
+        <div className="leading-tight">
           <div className="flex items-center gap-2">
-            <h1 className="text-lg font-bold tracking-tight text-[#0E0F12]">WrapRelay</h1>
+            <h1 className="text-base font-semibold tracking-tight text-[#0E0F12] sm:text-lg">WrapRelay</h1>
             <span
               title={`AWS API: ${API_HOST}`}
-              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium ${
+              className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-medium ${
                 online ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'
               }`}
             >
@@ -34,7 +34,7 @@ export function Header({ role, onRole, online }: Props) {
               {online ? 'Live' : 'Offline'}
             </span>
           </div>
-          <p className="text-xs text-[#646875]">Winter Donation Inventory &amp; Volunteer Dispatch</p>
+          <p className="mt-0.5 text-xs text-[#646875]">Winter Donation Inventory &amp; Volunteer Dispatch</p>
         </div>
       </div>
 
@@ -47,7 +47,7 @@ export function Header({ role, onRole, online }: Props) {
               role="tab"
               aria-selected={r === role}
               onClick={() => onRole(r)}
-              className={`rounded-full px-3.5 py-1 text-xs font-medium transition sm:text-sm ${
+              className={`rounded-full px-3.5 py-1 text-xs font-medium transition ${
                 r === role ? 'bg-[#111217] text-white shadow-xs' : 'text-[#646875] hover:text-[#0E0F12]'
               }`}
             >

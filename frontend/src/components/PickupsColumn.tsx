@@ -33,11 +33,11 @@ export function PickupsColumn({ claims, shelterNames, hubNames, role, nowSec, bu
 
   return (
     <div className="space-y-3">
-      <h2 className="text-xs font-semibold uppercase tracking-wider text-[#646875]">Active Pickups</h2>
+      <h2 className="text-[11px] font-semibold uppercase tracking-wider text-[#646875]">Active Pickups</h2>
 
       {active.length === 0 && (
-        <p className="rounded-2xl border border-dashed border-[#E4E4EA] bg-white/70 p-6 text-center text-sm text-[#646875]">
-          No active pickups. Claim a bundle from a hub.
+        <p className="rounded-2xl border border-dashed border-[#E4E4EA] bg-white/70 p-6 text-center text-xs text-[#646875]">
+          No active pickups. Claim a bundle from a hub or run a test above.
         </p>
       )}
 
@@ -48,12 +48,14 @@ export function PickupsColumn({ claims, shelterNames, hubNames, role, nowSec, bu
         const target = c.suggestedShelterId ? (shelterNames[c.suggestedShelterId] ?? c.suggestedShelterId) : null;
 
         return (
-          <section key={c.claimId} className="rounded-2xl border border-amber-300 bg-amber-50/90 p-5 shadow-[0_1px_2px_rgba(0,0,0,0.02)]">
+          <section key={c.claimId} className="rounded-2xl border border-amber-300 bg-amber-50/90 p-4 shadow-[0_1px_2px_rgba(0,0,0,0.02)]">
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-sm font-semibold text-amber-950">
                 ⚠ Reroute Needed · {c.excessQty} extra {itemWord(c.itemType, c.excessQty)}
               </h3>
-              <span className="text-xs font-medium text-amber-800">{c.volunteerId}</span>
+              <span className="shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-900">
+                {c.volunteerId}
+              </span>
             </div>
             <p className="mt-1.5 text-xs font-medium text-[#0E0F12]">
               {hubName} → {shelterName}
@@ -61,14 +63,14 @@ export function PickupsColumn({ claims, shelterNames, hubNames, role, nowSec, bu
               {c.suggestedDistanceKm != null ? ` · ${c.suggestedDistanceKm.toFixed(1)} km` : ''}
             </p>
             <p className="mt-1 text-xs text-amber-900">{shelterName}&apos;s need decreased mid-route.</p>
-            <div className="mt-4 flex flex-wrap items-center gap-3">
+            <div className="mt-3.5 flex flex-wrap items-center gap-3">
               {target && (
                 <button
                   disabled={!owner || busy}
                   onClick={() => onReroute(c)}
                   className="rounded-full bg-[#4F46E5] px-4 py-1.5 text-xs font-medium text-white transition enabled:hover:bg-indigo-700 disabled:opacity-40"
                 >
-                  Reroute
+                  Reroute to {target}
                 </button>
               )}
               <button
@@ -76,7 +78,7 @@ export function PickupsColumn({ claims, shelterNames, hubNames, role, nowSec, bu
                 onClick={() => onStatus(c, 'RETURN_EXCESS')}
                 className="text-xs font-medium text-[#646875] transition enabled:hover:text-[#0E0F12] disabled:opacity-40"
               >
-                Return
+                Return to Hub
               </button>
             </div>
           </section>
@@ -92,27 +94,35 @@ export function PickupsColumn({ claims, shelterNames, hubNames, role, nowSec, bu
             const expired = c.status === 'RESERVED' && left <= 0;
             const route = `${hubNames[c.hubId] ?? c.hubId} → ${shelterNames[c.shelterId] ?? c.shelterId}`;
 
+            const statusBadge =
+              c.status === 'RESERVED'
+                ? expired
+                  ? { text: 'Expired', cls: 'bg-rose-50 text-rose-700' }
+                  : { text: `Reserved · ${fmtMin(left)}`, cls: 'bg-amber-50 text-amber-800' }
+                : { text: 'In Transit', cls: 'bg-sky-50 text-sky-700' };
+
             return (
-              <div key={c.claimId} className="flex items-center justify-between gap-3 p-4">
-                <div className="min-w-0">
+              <div key={c.claimId} className="space-y-2.5 p-4">
+                <div className="flex items-center justify-between gap-2">
                   <h3 className="text-sm font-semibold text-[#0E0F12]">
-                    {c.quantity} {itemWord(c.itemType, c.quantity, true)} ·{' '}
-                    <span className={c.status === 'RESERVED' ? (expired ? 'text-rose-600' : 'text-[#0E0F12]') : 'text-[#0E0F12]'}>
-                      {c.status === 'RESERVED' ? (expired ? 'Expired' : `Reserved · ${fmtMin(left)}`) : 'In Transit'}
-                    </span>
+                    {c.quantity} {itemWord(c.itemType, c.quantity, true)}
                   </h3>
-                  <p className="mt-0.5 truncate text-xs text-[#646875]">
-                    {route} · {c.volunteerId}
-                  </p>
+                  <span className={`shrink-0 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-medium tabular-nums ${statusBadge.cls}`}>
+                    {statusBadge.text}
+                  </span>
                 </div>
 
-                <div className="flex shrink-0 items-center gap-2">
+                <p className="text-xs leading-relaxed text-[#646875]">
+                  {route} · <span className="font-medium text-[#0E0F12]">{c.volunteerId}</span>
+                </p>
+
+                <div className="flex flex-wrap items-center gap-2.5 pt-0.5">
                   {c.status === 'RESERVED' && (
                     <>
                       <button
                         disabled={!owner || expired || busy}
                         onClick={() => onStatus(c, 'IN_TRANSIT')}
-                        className="rounded-full border border-[#E4E4EA] bg-white px-3.5 py-1.5 text-xs font-medium text-[#0E0F12] transition enabled:hover:bg-[#F7F7F9] disabled:opacity-40"
+                        className="rounded-full border border-[#E4E4EA] bg-white px-3.5 py-1 text-xs font-medium text-[#0E0F12] transition enabled:hover:bg-[#F7F7F9] disabled:opacity-40"
                       >
                         Picked Up
                       </button>
@@ -120,7 +130,6 @@ export function PickupsColumn({ claims, shelterNames, hubNames, role, nowSec, bu
                         disabled={!volunteer || (!owner && !expired) || busy}
                         onClick={() => onStatus(c, 'RELEASED')}
                         className="text-xs font-medium text-[#646875] transition enabled:hover:text-[#0E0F12] disabled:opacity-40"
-                        title="Release reservation back to hub"
                       >
                         Release
                       </button>
@@ -130,9 +139,9 @@ export function PickupsColumn({ claims, shelterNames, hubNames, role, nowSec, bu
                     <button
                       disabled={!owner || busy}
                       onClick={() => onStatus(c, 'DELIVERED')}
-                      className="rounded-full border border-[#E4E4EA] bg-white px-3.5 py-1.5 text-xs font-medium text-[#0E0F12] transition enabled:hover:bg-[#F7F7F9] disabled:opacity-40"
+                      className="rounded-full border border-[#E4E4EA] bg-white px-3.5 py-1 text-xs font-medium text-[#0E0F12] transition enabled:hover:bg-[#F7F7F9] disabled:opacity-40"
                     >
-                      Delivered
+                      Mark Delivered
                     </button>
                   )}
                 </div>

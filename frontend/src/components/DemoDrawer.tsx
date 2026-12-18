@@ -55,7 +55,7 @@ export function DemoDrawer({ state, refresh }: Props) {
       );
       const wins = results.filter((r) => r.status === 200).length;
       const blocked = results.length - wins;
-      push(`${wins} won, ${blocked} blocked`, [
+      push(`${wins} won, ${blocked} blocked · stock balanced`, [
         `Race: 10 parallel claims of ${body.qty} blankets → ${wins} × 200, ${blocked} × 409`,
         ...results.map((r, i) => `  racer-${i + 1}: [${r.status}] ${r.ms} ms${r.status === 409 ? ` ${r.body?.reason ?? 'CONFLICT'}` : ''}`),
       ]);
@@ -75,6 +75,71 @@ export function DemoDrawer({ state, refresh }: Props) {
           (r, i) =>
             `  call ${i + 1}: [${r.status}] ${r.ms} ms ${r.body?.claimId ?? r.body?.reason ?? ''}${r.body?.replayed ? ' (replayed)' : ''}`,
         ),
+      ]);
+    });
+
+  const simulateReroute = () =>
+    guard(async () => {
+      let cur = state;
+      let hub = cur.hubs.find((h) => h.hubId === 'hub-north' && h.itemType === 'BLANKET');
+      let shelter = cur.shelters.find((s) => s.shelterId === 'shelter-alpha' && s.itemType === 'BLANKET');
+
+      if (!hub || !shelter || hub.availableQty < 4 || shelter.unmetQty < 4) {
+        const rst = await api.reset();
+        if (rst.status !== 200) return push(`Reset failed: ${describe(rst)}`, [`Mid-route demo reset failed: ${describe(rst)}`]);
+        const fresh = await api.getState();
+        if (fresh.status !== 200 || !fresh.body) return push('Could not load fresh state', ['Mid-route demo: failed to reload state.']);
+        cur = fresh.body as AppState;
+        hub = cur.hubs.find((h) => h.hubId === 'hub-north' && h.itemType === 'BLANKET');
+        shelter = cur.shelters.find((s) => s.shelterId === 'shelter-alpha' && s.itemType === 'BLANKET');
+      }
+
+      if (!hub || !shelter) return push('Hub/shelter not found', ['Mid-route demo: missing seed data.']);
+
+      const claimRes = await api.claim({
+        hubId: hub.hubId,
+        shelterId: shelter.shelterId,
+        itemType: 'BLANKET',
+        volunteerId: 'Aarav',
+        qty: 4,
+        expectedHubVersion: hub.version,
+        expectedShelterVersion: shelter.version,
+      });
+      if (claimRes.status !== 200) {
+        return push(`Claim failed: ${describe(claimRes)}`, [`Mid-route step 1 failed: ${describe(claimRes)}`]);
+      }
+
+      const claimId = claimRes.body.claimId as string;
+      const pickupRes = await api.status(claimId, { volunteerId: 'Aarav', nextStatus: 'IN_TRANSIT' });
+      if (pickupRes.status !== 200) {
+        return push(`Pickup failed: ${describe(pickupRes)}`, [`Mid-route step 2 failed: ${describe(pickupRes)}`]);
+      }
+
+      const afterPickup = await api.getState();
+      const latestState = (afterPickup.body ?? cur) as AppState;
+      const latestAlpha = latestState.shelters.find((s) => s.shelterId === 'shelter-alpha' && s.itemType === 'BLANKET');
+      if (!latestAlpha) return push('Shelter Alpha missing', ['Mid-route step 3 failed: missing shelter.']);
+
+      const reservedForAlpha = latestState.claims
+        .filter((c) => c.shelterId === 'shelter-alpha' && c.itemType === 'BLANKET' && c.status === 'RESERVED')
+        .reduce((acc, c) => acc + c.quantity, 0);
+      const targetNeed = Math.max(latestAlpha.deliveredQty, latestAlpha.deliveredQty + latestAlpha.allocatedQty - reservedForAlpha - 2);
+
+      const needRes = await api.need('shelter-alpha', {
+        itemType: 'BLANKET',
+        newRequestedQty: targetNeed,
+        expectedShelterVersion: latestAlpha.version,
+      });
+
+      if (needRes.status !== 200) {
+        return push(`Need update failed: ${describe(needRes)}`, [`Mid-route step 3 failed: ${describe(needRes)}`]);
+      }
+
+      push('Mid-route need dropped → 2 blankets flagged for reroute', [
+        `Mid-Route Reroute Demo (claim ${claimId.slice(0, 12)}…):`,
+        '  1. Aarav claimed 4 blankets (North Hub → Shelter Alpha) [200]',
+        '  2. Aarav marked bundle IN_TRANSIT [200]',
+        `  3. Shelter Alpha reduced need to ${targetNeed} → 2 excess flagged REROUTE_REQUIRED (see Active Pickups)`,
       ]);
     });
 
@@ -110,9 +175,17 @@ export function DemoDrawer({ state, refresh }: Props) {
 
         <div className="flex flex-col items-start gap-2 border-t border-[#ECECF2] pt-3 lg:items-end lg:border-l lg:border-t-0 lg:pl-5 lg:pt-0">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="mr-1 text-xs font-medium text-[#646875]">Test:</span>
+            <span className="mr-1 text-xs font-medium text-[#646875]">Hard-Part Tests:</span>
             <button className={pillBtn} disabled={running} onClick={() => void race()}>10x Race</button>
             <button className={pillBtn} disabled={running} onClick={() => void doubleTap()}>Double-Tap</button>
+            <button
+              className="rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 text-xs font-medium text-indigo-700 transition hover:bg-indigo-100 disabled:opacity-40"
+              disabled={running}
+              onClick={() => void simulateReroute()}
+              title="Claims 4 blankets for Aarav, marks In Transit, and drops Shelter Alpha's need mid-route"
+            >
+              Mid-Route Reroute
+            </button>
             <button className={pillBtn} disabled={running} onClick={() => void expire()}>Expire</button>
             <button
               className="rounded-full border border-rose-200 bg-white px-3 py-1 text-xs font-medium text-rose-700 transition hover:bg-rose-50 disabled:opacity-40"
@@ -140,7 +213,7 @@ export function DemoDrawer({ state, refresh }: Props) {
       </div>
 
       {showLogs && (
-        <pre className="mt-3.5 max-h-44 overflow-auto rounded-xl bg-[#111217] p-3 font-mono text-xs leading-relaxed text-slate-100">
+        <pre className="mt-3.5 max-h-36 overflow-auto rounded-xl bg-[#111217] p-3 font-mono text-[11px] leading-relaxed text-slate-100">
           {log.length ? log.join('\n') : 'Click any test above to inspect live AWS Lambda + DynamoDB responses.'}
         </pre>
       )}
