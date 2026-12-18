@@ -107,3 +107,31 @@ export async function forceRerouteRequired(claim: any, excess: number): Promise<
     }),
   );
 }
+
+import { handler as rerouteClaim } from '../src/handlers/rerouteClaim';
+import { handler as updateNeed } from '../src/handlers/updateNeed';
+
+export const patchNeed = (shelterId: string, body: unknown) =>
+  invoke(updateNeed, {
+    method: 'PATCH',
+    routeKey: 'PATCH /shelter/{id}/need',
+    path: `/shelter/${shelterId}/need`,
+    pathParameters: { id: shelterId },
+    body,
+  });
+
+export const postReroute = (claimId: string, body: unknown, idempotencyKey?: string) =>
+  invoke(rerouteClaim, {
+    method: 'POST',
+    routeKey: 'POST /claim/{id}/reroute',
+    path: `/claim/${claimId}/reroute`,
+    pathParameters: { id: claimId },
+    headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {},
+    body,
+  });
+
+export async function setNeed(shelterId: string, itemType: string, newRequestedQty: number) {
+  const state = await getStateBody();
+  const s = state.shelters.find((x: any) => x.shelterId === shelterId && x.itemType === itemType);
+  return patchNeed(shelterId, { itemType, newRequestedQty, expectedShelterVersion: s.version });
+}
