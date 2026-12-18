@@ -7,20 +7,23 @@
     "test": "vitest run",
     "db:up": "docker compose up -d dynamodb-local",
     "db:down": "docker compose down",
+    "test:local": "npm run db:up && vitest run",
     "dev": "tsx watch src/localServer.ts",
     "seed": "tsx src/seed.ts",
     "build": "sam build",
-    "deploy": "sam deploy --guided"
+    "deploy": "sam deploy --guided",
+    "deploy:demo": "sam build && sam deploy --stack-name wraprelay --region ap-southeast-2 --resolve-s3 --capabilities CAPABILITY_IAM --no-confirm-changeset --no-fail-on-empty-changeset --parameter-overrides DemoMode=true",
+    "deploy:lock": "sam build && sam deploy --stack-name wraprelay --region ap-southeast-2 --resolve-s3 --capabilities CAPABILITY_IAM --no-confirm-changeset --no-fail-on-empty-changeset --parameter-overrides DemoMode=false"
   },
   "dependencies": {
     "@aws-sdk/client-dynamodb": "^3.1192.0",
     "@aws-sdk/lib-dynamodb": "^3.1192.0",
+    "esbuild": "^0.28.2",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/aws-lambda": "^8.10.165",
     "@types/node": "^26.6.12",
-    "esbuild": "^0.28.2",
     "fast-check": "^5.0.1",
     "tsx": "^4.23.16",
     "typescript": "^7.0.2",

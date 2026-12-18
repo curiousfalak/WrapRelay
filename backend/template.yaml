@@ -128,11 +128,13 @@ Resources:
         Target: es2022
         Minify: true
         Sourcemap: false
+        OutExtension:
+          - .js=.mjs
         External: ["@aws-sdk/*"]
-        EntryPoints: [getState.ts]
+        EntryPoints: [src/handlers/getState.ts]
     Properties:
       Handler: getState.handler
-      CodeUri: src/handlers/
+      CodeUri: ./
       LoggingConfig: { LogGroup: !Ref GetStateLogs, LogFormat: JSON }
       Policies:
         - DynamoDBReadPolicy: { TableName: !Ref HubsTable }
@@ -152,11 +154,13 @@ Resources:
         Target: es2022
         Minify: true
         Sourcemap: false
+        OutExtension:
+          - .js=.mjs
         External: ["@aws-sdk/*"]
-        EntryPoints: [claimBundle.ts]
+        EntryPoints: [src/handlers/claimBundle.ts]
     Properties:
       Handler: claimBundle.handler
-      CodeUri: src/handlers/
+      CodeUri: ./
       LoggingConfig: { LogGroup: !Ref ClaimBundleLogs, LogFormat: JSON }
       Policies:
         - DynamoDBCrudPolicy: { TableName: !Ref HubsTable }
@@ -177,11 +181,13 @@ Resources:
         Target: es2022
         Minify: true
         Sourcemap: false
+        OutExtension:
+          - .js=.mjs
         External: ["@aws-sdk/*"]
-        EntryPoints: [updateStatus.ts]
+        EntryPoints: [src/handlers/updateStatus.ts]
     Properties:
       Handler: updateStatus.handler
-      CodeUri: src/handlers/
+      CodeUri: ./
       LoggingConfig: { LogGroup: !Ref UpdateStatusLogs, LogFormat: JSON }
       Policies:
         - DynamoDBCrudPolicy: { TableName: !Ref HubsTable }
@@ -202,11 +208,13 @@ Resources:
         Target: es2022
         Minify: true
         Sourcemap: false
+        OutExtension:
+          - .js=.mjs
         External: ["@aws-sdk/*"]
-        EntryPoints: [updateNeed.ts]
+        EntryPoints: [src/handlers/updateNeed.ts]
     Properties:
       Handler: updateNeed.handler
-      CodeUri: src/handlers/
+      CodeUri: ./
       LoggingConfig: { LogGroup: !Ref UpdateNeedLogs, LogFormat: JSON }
       Policies:
         - DynamoDBCrudPolicy: { TableName: !Ref HubsTable }
@@ -226,11 +234,13 @@ Resources:
         Target: es2022
         Minify: true
         Sourcemap: false
+        OutExtension:
+          - .js=.mjs
         External: ["@aws-sdk/*"]
-        EntryPoints: [rerouteClaim.ts]
+        EntryPoints: [src/handlers/rerouteClaim.ts]
     Properties:
       Handler: rerouteClaim.handler
-      CodeUri: src/handlers/
+      CodeUri: ./
       LoggingConfig: { LogGroup: !Ref RerouteClaimLogs, LogFormat: JSON }
       Policies:
         - DynamoDBCrudPolicy: { TableName: !Ref SheltersTable }
@@ -250,11 +260,13 @@ Resources:
         Target: es2022
         Minify: true
         Sourcemap: false
+        OutExtension:
+          - .js=.mjs
         External: ["@aws-sdk/*"]
-        EntryPoints: [resetDemo.ts]
+        EntryPoints: [src/handlers/resetDemo.ts]
     Properties:
       Handler: resetDemo.handler
-      CodeUri: src/handlers/
+      CodeUri: ./
       LoggingConfig: { LogGroup: !Ref ResetDemoLogs, LogFormat: JSON }
       Policies:
         - DynamoDBCrudPolicy: { TableName: !Ref HubsTable }
