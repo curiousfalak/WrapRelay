@@ -46,6 +46,9 @@ const DEFINITIONS: CreateTableCommandInput[] = [
 ];
 
 export async function ensureTables(): Promise<void> {
+  if (!process.env.DYNAMODB_ENDPOINT) {
+    throw new Error('ensureTables only runs against DynamoDB Local. Set DYNAMODB_ENDPOINT; AWS tables are created by SAM.');
+  }
   for (const def of DEFINITIONS) {
     try {
       await dbClient.send(new CreateTableCommand(def));

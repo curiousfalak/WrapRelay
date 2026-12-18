@@ -1,3 +1,4 @@
+import './lib/localEnv';
 import { ensureTables } from './lib/localTables';
 import { resetAndSeed } from './lib/seedData';
 
