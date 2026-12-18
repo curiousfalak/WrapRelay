@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { api, describe, type ApiResult, type ClaimBody } from './api';
+import { api, API_MISCONFIGURED, describe, type ApiResult, type ClaimBody } from './api';
 import { ConservationBars } from './components/ConservationBars';
 import { DemoDrawer } from './components/DemoDrawer';
 import { Header } from './components/Header';
@@ -42,6 +42,18 @@ export default function App() {
   };
 
   if (!state) {
+    if (API_MISCONFIGURED) {
+      return (
+        <main className="grid min-h-screen place-items-center px-4 text-center text-slate-600">
+          <div className="max-w-md space-y-2">
+            <p className="font-semibold text-red-700">API URL is not configured</p>
+            <p className="text-sm">
+              This build has no <code>VITE_API_URL</code>. Set it to the backend ApiUrl in the Amplify environment variables and redeploy.
+            </p>
+          </div>
+        </main>
+      );
+    }
     return <main className="grid min-h-screen place-items-center text-slate-500">{error ? `Cannot reach the API: ${error}` : 'Loading…'}</main>;
   }
 
