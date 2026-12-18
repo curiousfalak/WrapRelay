@@ -1,3 +1,4 @@
+import { API_HOST } from '../api';
 import { ROLES, type Role } from '../types';
 
 interface Props {
@@ -12,6 +13,9 @@ export function Header({ role, onRole, online }: Props) {
       <div className="flex items-center gap-3">
         <h1 className="text-2xl font-bold tracking-tight">WrapRelay</h1>
         <span className={`h-2.5 w-2.5 rounded-full ${online ? 'bg-emerald-500' : 'bg-red-500'}`} title={online ? 'Live' : 'API unreachable'} />
+        <span className="hidden font-mono text-xs text-slate-400 sm:inline" title="Backend API host">
+          {API_HOST}
+        </span>
       </div>
       <div className="inline-flex rounded-lg border border-slate-300 bg-white p-1" role="tablist" aria-label="Role">
         {ROLES.map((r) => (

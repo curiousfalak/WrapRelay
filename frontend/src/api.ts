@@ -1,4 +1,17 @@
-const BASE = (import.meta.env.VITE_API_URL as string | undefined) ?? 'http://localhost:3001';
+const CONFIGURED_URL = import.meta.env.VITE_API_URL as string | undefined;
+const BASE = (CONFIGURED_URL || 'http://localhost:3001').replace(/\/+$/, '');
+
+// Vite inlines VITE_API_URL at build time. A production build without it would silently call localhost,
+// so the UI surfaces that instead of a generic "cannot reach the API".
+export const API_MISCONFIGURED = import.meta.env.PROD && !CONFIGURED_URL;
+
+export const API_HOST = (() => {
+  try {
+    return new URL(BASE).host;
+  } catch {
+    return BASE;
+  }
+})();
 
 export interface ApiResult {
   status: number;
