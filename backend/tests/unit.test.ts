@@ -100,3 +100,57 @@ describe('seed and invariants', () => {
     expect(computeInvariants(h, s, [c], SEED_TOTALS).BLANKET.balanced).toBe(true);
   });
 });
+
+import { haversineKm, rank, toSuggestion } from '../src/lib/dispatch';
+import { buildUpdate } from '../src/lib/expr';
+import { planReduction } from '../src/lib/reconcile';
+
+describe('dispatch', () => {
+  const { shelters } = buildSeed(0);
+  const blanket = shelters.filter((s) => s.itemType === 'BLANKET');
+  const alpha = blanket.find((s) => s.shelterId === 'shelter-alpha')!;
+
+  it('haversine is symmetric and zero for the same point', () => {
+    const beta = blanket.find((s) => s.shelterId === 'shelter-beta')!;
+    expect(haversineKm(alpha, alpha)).toBe(0);
+    expect(haversineKm(alpha, beta)).toBeCloseTo(haversineKm(beta, alpha), 9);
+    expect(haversineKm(alpha, beta)).toBeGreaterThan(3);
+  });
+  it('ranks Beta first for a 6-unit excess from Alpha and excludes the origin', () => {
+    const ranked = rank(blanket, alpha, 6, ['shelter-alpha']);
+    expect(ranked.map((c) => c.shelterId)).toEqual(['shelter-beta', 'shelter-gamma']);
+  });
+  it('skips shelters with no open need and returns a null suggestion when none remain', () => {
+    const full = blanket.map((s) => ({ ...s, allocatedQty: s.requestedQty }));
+    const ranked = rank(full, alpha, 6, ['shelter-alpha']);
+    expect(ranked).toEqual([]);
+    expect(toSuggestion(ranked[0], 'BLANKET').suggestedShelterId).toBeNull();
+  });
+});
+
+describe('planReduction', () => {
+  it('reclaims reserved stock before moving stock, newest first, and never over-takes', () => {
+    const plan = planReduction(
+      [
+        claim({ claimId: 'old', status: 'RESERVED', quantity: 3, updatedAt: 1 }),
+        claim({ claimId: 'new', status: 'RESERVED', quantity: 3, updatedAt: 2 }),
+        claim({ claimId: 'moving', status: 'IN_TRANSIT', quantity: 5, updatedAt: 9 }),
+      ],
+      8,
+    );
+    expect(plan.map((t) => [t.claim.claimId, t.take])).toEqual([['new', 3], ['old', 3], ['moving', 2]]);
+  });
+  it('counts only the non-excess part of a REROUTE_REQUIRED claim', () => {
+    const plan = planReduction([claim({ status: 'REROUTE_REQUIRED', quantity: 6, excessQty: 4 })], 5);
+    expect(plan[0]?.take).toBe(2);
+  });
+});
+
+describe('buildUpdate', () => {
+  it('declares exactly the placeholders it uses and rejects missing values', () => {
+    const item = buildUpdate({ table: 'T', key: { id: 1 }, update: 'SET a = :a, #version = #version + :one', condition: '#version = :v', values: { ':a': 1, ':one': 1, ':v': 2, ':unused': 9 } });
+    expect(Object.keys(item.Update!.ExpressionAttributeValues!).sort()).toEqual([':a', ':one', ':v']);
+    expect(item.Update!.ExpressionAttributeNames).toEqual({ '#version': 'version' });
+    expect(() => buildUpdate({ table: 'T', key: {}, update: 'SET a = :a', condition: 'x = :b', values: { ':a': 1 } })).toThrow();
+  });
+});
