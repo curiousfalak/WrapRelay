@@ -57,3 +57,53 @@ export async function baseClaim(over: Partial<ClaimRequest> = {}): Promise<Claim
     ...over,
   };
 }
+
+import { UpdateCommand } from '@aws-sdk/lib-dynamodb';
+import { handler as resetDemo } from '../src/handlers/resetDemo';
+import { handler as updateStatus } from '../src/handlers/updateStatus';
+import { ddb, TABLES } from '../src/lib/db';
+
+export const patchStatus = (claimId: string, body: unknown, idempotencyKey?: string) =>
+  invoke(updateStatus, {
+    method: 'PATCH',
+    routeKey: 'PATCH /claim/{id}/status',
+    path: `/claim/${claimId}/status`,
+    pathParameters: { id: claimId },
+    headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {},
+    body,
+  });
+
+export const expireClaim = (claimId: string) =>
+  invoke(resetDemo, {
+    method: 'POST',
+    routeKey: 'POST /demo/expire-claim/{id}',
+    path: `/demo/expire-claim/${claimId}`,
+    pathParameters: { id: claimId },
+  });
+
+export async function reserve(qty: number, volunteerId = 'Aarav', over: Partial<ClaimRequest> = {}): Promise<any> {
+  const res = await postClaim(await baseClaim({ qty, volunteerId, ...over }), crypto.randomUUID());
+  if (res.status !== 200) throw new Error(`reserve failed: ${JSON.stringify(res.body)}`);
+  return res.body.claim;
+}
+
+// Simulates what a shelter need drop does to an IN_TRANSIT claim until updateNeed exists.
+export async function forceRerouteRequired(claim: any, excess: number): Promise<void> {
+  await ddb.send(
+    new UpdateCommand({
+      TableName: TABLES.claims,
+      Key: { claimId: claim.claimId },
+      UpdateExpression: 'SET #status = :s, excessQty = :e, itemTypeStatus = :its',
+      ExpressionAttributeNames: { '#status': 'status' },
+      ExpressionAttributeValues: { ':s': 'REROUTE_REQUIRED', ':e': excess, ':its': `${claim.itemType}#REROUTE_REQUIRED#${claim.claimId}` },
+    }),
+  );
+  await ddb.send(
+    new UpdateCommand({
+      TableName: TABLES.shelters,
+      Key: { shelterId: claim.shelterId, itemType: claim.itemType },
+      UpdateExpression: 'SET allocatedQty = allocatedQty - :e',
+      ExpressionAttributeValues: { ':e': excess },
+    }),
+  );
+}
