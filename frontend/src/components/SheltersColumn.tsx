@@ -20,7 +20,7 @@ export function SheltersColumn({ state, role, busy, onNeed }: Props) {
 
   return (
     <div className="space-y-3">
-      <h2 className="text-xs font-semibold uppercase tracking-wider text-[#646875]">Shelters</h2>
+      <h2 className="text-[11px] font-semibold uppercase tracking-wider text-[#646875]">Shelters</h2>
       <section className="divide-y divide-[#ECECF2] rounded-2xl border border-[#E4E4EA] bg-white shadow-[0_1px_2px_rgba(0,0,0,0.02)]">
         {ids.map((id) => {
           const b = state.shelters.find((s) => s.shelterId === id && s.itemType === 'BLANKET');
@@ -35,23 +35,24 @@ export function SheltersColumn({ state, role, busy, onNeed }: Props) {
 
           return (
             <div key={id} className="p-4">
-              <div className="flex items-start justify-between gap-3">
-                <div>
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
                   <h3 className="text-sm font-semibold text-[#0E0F12]">{meta?.shelterName}</h3>
-                  <span className={`mt-1.5 inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-medium ${tier.pill}`}>
+                  <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium ${tier.pill}`}>
                     <span className={`h-1.5 w-1.5 rounded-full ${tier.dot}`} />
                     {tier.label}
                   </span>
                 </div>
+                <span className="text-xs font-medium tabular-nums text-[#646875]">{Math.round(pct)}%</span>
+              </div>
 
-                <div className="flex-1 text-right">
-                  <p className="text-xs tabular-nums text-[#0E0F12]">
-                    {b?.unmetQty ?? 0} blankets · {j?.unmetQty ?? 0} jackets needed
-                  </p>
-                  <div className="mt-2.5 ml-auto h-1.5 max-w-[180px] overflow-hidden rounded-full bg-slate-100">
-                    <div className="h-full bg-[#111217] transition-all" style={{ width: `${pct}%` }} />
-                  </div>
-                </div>
+              <p className="mt-1.5 text-xs tabular-nums text-[#646875]">
+                <span className="font-medium text-[#0E0F12]">{b?.unmetQty ?? 0}</span> blankets ·{' '}
+                <span className="font-medium text-[#0E0F12]">{j?.unmetQty ?? 0}</span> jackets needed
+              </p>
+
+              <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100">
+                <div className="h-full bg-[#111217] transition-all" style={{ width: `${pct}%` }} />
               </div>
 
               {editable && (
