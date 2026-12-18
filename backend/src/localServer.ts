@@ -3,6 +3,7 @@ import { makeEvent } from './lib/event';
 import type { Handler } from './lib/http';
 import { ensureTables } from './lib/localTables';
 import { handler as claimBundle } from './handlers/claimBundle';
+import { handler as updateStatus } from './handlers/updateStatus';
 import { handler as getState } from './handlers/getState';
 import { handler as resetDemo } from './handlers/resetDemo';
 
@@ -15,6 +16,7 @@ interface Route {
 const ROUTES: Route[] = [
   { method: 'GET', pattern: '/state', handler: getState },
   { method: 'POST', pattern: '/claim', handler: claimBundle },
+  { method: 'PATCH', pattern: '/claim/{id}/status', handler: updateStatus },
   { method: 'POST', pattern: '/reset', handler: resetDemo },
   { method: 'POST', pattern: '/demo/expire-claim/{id}', handler: resetDemo },
 ];
