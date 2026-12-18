@@ -56,7 +56,7 @@ export function PickupsColumn({ claims, shelterNames, hubNames, role, nowSec, bu
                 <span className="text-xs text-amber-800">{c.volunteerId}</span>
               </div>
               <p className="mt-1 text-sm text-amber-900">
-                {c.quantity} {c.itemType.toLowerCase()}s · {route}
+                {c.quantity} {c.itemType.toLowerCase()}{c.quantity === 1 ? '' : 's'} · {route}
               </p>
               <p className="mt-1 text-sm text-amber-900">
                 {c.excessQty} no longer needed there.{' '}
@@ -80,7 +80,7 @@ export function PickupsColumn({ claims, shelterNames, hubNames, role, nowSec, bu
           <section key={c.claimId} className="rounded-xl border border-slate-200 bg-white p-4">
             <div className="flex items-center justify-between">
               <h3 className="font-semibold">
-                {c.quantity} {c.itemType.toLowerCase()}s
+                {c.quantity} {c.itemType.toLowerCase()}{c.quantity === 1 ? '' : 's'}
               </h3>
               <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${c.status === 'RESERVED' ? 'bg-amber-100 text-amber-800' : 'bg-sky-100 text-sky-800'}`}>
                 {c.status === 'RESERVED' ? 'Reserved' : 'In transit'}

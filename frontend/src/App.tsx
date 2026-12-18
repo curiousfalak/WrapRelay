@@ -58,7 +58,7 @@ export default function App() {
   }
 
   return (
-    <main className="mx-auto max-w-6xl space-y-4 px-4 pb-24 pt-6">
+    <main className="mx-auto max-w-6xl space-y-4 px-4 pb-10 pt-6">
       <Header role={role} onRole={setRole} online={!error} />
       <ConservationBars state={state} />
 
