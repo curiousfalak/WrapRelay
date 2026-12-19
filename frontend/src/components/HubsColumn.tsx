@@ -26,7 +26,19 @@ function HubCard({ hubId, state, role, busy, onClaim }: Props & { hubId: string 
   const jackets = rows.find((h) => h.itemType === 'JACKET');
   const hub = rows.find((h) => h.itemType === itemType);
   const shelter = state.shelters.find((s) => s.shelterId === shelterId && s.itemType === itemType);
-  const canClaim = isVolunteer(role) && !busy && !!hub && !!shelter && qty > 0;
+  const unmet = shelter?.unmetQty ?? 0;
+  const avail = hub?.availableQty ?? 0;
+  const maxClaimable = Math.min(unmet, avail);
+  const canClaim = isVolunteer(role) && !busy && maxClaimable > 0 && qty > 0 && qty <= maxClaimable;
+  const claimLabel = !isVolunteer(role)
+    ? 'Switch to Volunteer to Claim'
+    : unmet <= 0
+      ? 'Shelter Need Met'
+      : avail <= 0
+        ? 'Hub Out of Stock'
+        : qty > maxClaimable
+          ? `Max ${maxClaimable} Claimable`
+          : `Claim Bundle for ${role}`;
 
   return (
     <section className="rounded-2xl border border-[#E4E4EA] bg-white p-4 shadow-[0_1px_2px_rgba(0,0,0,0.02)]">
@@ -64,6 +76,7 @@ function HubCard({ hubId, state, role, busy, onClaim }: Props & { hubId: string 
         <input
           type="number"
           min={1}
+          max={Math.max(1, maxClaimable)}
           value={qty}
           onChange={(e) => setQty(Math.max(1, Number(e.target.value) || 1))}
           className="h-9 rounded-full border border-[#E4E4EA] bg-white px-2 text-center text-xs font-medium tabular-nums text-[#0E0F12] focus:border-[#111217] focus:outline-none"
@@ -87,7 +100,7 @@ function HubCard({ hubId, state, role, busy, onClaim }: Props & { hubId: string 
         }
         className="mt-3 w-full rounded-full bg-[#111217] px-4 py-2 text-xs font-medium text-white transition enabled:hover:bg-slate-800 disabled:opacity-40"
       >
-        {isVolunteer(role) ? `Claim Bundle for ${role}` : 'Switch to Volunteer to Claim'}
+        {claimLabel}
       </button>
 
       {shelter && (

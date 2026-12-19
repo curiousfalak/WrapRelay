@@ -4,7 +4,7 @@ import { DynamoDBDocumentClient, ScanCommand, type ScanCommandOutput } from '@aw
 const endpoint = process.env.DYNAMODB_ENDPOINT;
 
 const client = new DynamoDBClient({
-  region: process.env.AWS_REGION ?? 'ap-south-1',
+  region: process.env.AWS_REGION ?? 'ap-southeast-2',
   ...(endpoint ? { endpoint } : {}),
 });
 

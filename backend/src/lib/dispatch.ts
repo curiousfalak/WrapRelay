@@ -27,7 +27,7 @@ export function haversineKm(a: { lat: number; lng: number }, b: { lat: number; l
   return 2 * EARTH_RADIUS_KM * Math.asin(Math.sqrt(h));
 }
 
-// Single-city GSI_OpenNeeds query: fine for a few hundred shelters; geohash/S2 cells are the multi-city step (ADR 003).
+// Single-city GSI_OpenNeeds query: fine for a few hundred shelters; geohash/S2 cells are the multi-city step.
 export async function loadOpenNeeds(cityId: string, itemType: ItemType): Promise<Shelter[]> {
   const items: Shelter[] = [];
   let startKey: Record<string, unknown> | undefined;
