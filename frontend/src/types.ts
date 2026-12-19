@@ -7,6 +7,8 @@ export interface Hub {
   hubId: string;
   itemType: ItemType;
   hubName: string;
+  lat?: number;
+  lng?: number;
   availableQty: number;
   reservedQty: number;
   version: number;
@@ -16,6 +18,8 @@ export interface Shelter {
   shelterId: string;
   itemType: ItemType;
   shelterName: string;
+  lat?: number;
+  lng?: number;
   requestedQty: number;
   allocatedQty: number;
   deliveredQty: number;

@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { api, API_MISCONFIGURED, describe, type ApiResult, type ClaimBody } from './api';
 import { DemoDrawer } from './components/DemoDrawer';
+import { DispatchMap } from './components/DispatchMap';
 import { Header } from './components/Header';
 import { HubsColumn } from './components/HubsColumn';
 import { PickupsColumn } from './components/PickupsColumn';
@@ -60,6 +61,7 @@ export default function App() {
     <main className="mx-auto max-w-6xl space-y-5 px-4 py-6 sm:px-6">
       <Header role={role} onRole={setRole} online={!error} />
       <DemoDrawer state={state} refresh={refresh} />
+      <DispatchMap state={state} />
 
       {notice && (
         <div
