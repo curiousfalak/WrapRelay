@@ -24,6 +24,7 @@ async function call(method: string, path: string, body?: unknown, idempotencyKey
   try {
     const res = await fetch(`${BASE}${path}`, {
       method,
+      cache: 'no-store',
       headers: {
         ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
         ...(idempotencyKey ? { 'idempotency-key': idempotencyKey } : {}),
