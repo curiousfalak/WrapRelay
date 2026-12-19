@@ -91,3 +91,50 @@
 .leaflet-tile-pane {
   filter: saturate(0.35) brightness(1.04) contrast(0.92);
 }
+
+.wr-volunteer-pin {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  padding: 5px 10px;
+  border-radius: 9999px;
+  background: #111217;
+  border: 1.5px solid #ffffff;
+  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.22);
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  font-size: 11px;
+  line-height: 1;
+  color: #ffffff;
+  cursor: pointer;
+  transition: transform 140ms ease, box-shadow 140ms ease;
+}
+
+.wr-volunteer-pin:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 5px 14px rgba(15, 23, 42, 0.3);
+}
+
+.wr-volunteer-pin-reroute {
+  background: #92400e;
+}
+
+.wr-volunteer-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 9999px;
+  background: var(--v-color, #3b82f6);
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.28);
+  flex-shrink: 0;
+}
+
+.wr-volunteer-name {
+  font-weight: 600;
+  color: #ffffff;
+}
+
+.wr-volunteer-qty {
+  font-weight: 500;
+  color: #cbd5e1;
+  font-variant-numeric: tabular-nums;
+}

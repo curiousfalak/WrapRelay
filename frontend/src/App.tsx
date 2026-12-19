@@ -293,6 +293,9 @@ export default function App() {
           onSelectShelter={() => {
             if (role === 'Shelter Alpha') setTab('shelters');
           }}
+          onSelectClaim={() => {
+            setTab('pickups');
+          }}
         />
 
         {/* Right 35%: Operational Panel */}
