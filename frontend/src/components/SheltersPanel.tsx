@@ -64,7 +64,7 @@ export function SheltersPanel({ state, role, busy, onNeed }: Props) {
                       key={t}
                       className="inline-flex items-center gap-1.5 rounded-full border border-[#E4E6EB] bg-[#F8F9FA] px-2.5 py-1 text-xs"
                     >
-                      <span className="font-medium text-[#0E0F12]">{t === 'BLANKET' ? 'Blankets' : 'Jackets'}:</span>
+                      <span className="font-medium text-[#0E0F12]">{t === 'BLANKET' ? 'Blanket' : 'Jacket'} demand:</span>
                       <span className="tabular-nums text-[#646875]">{s.requestedQty}</span>
                       <button
                         type="button"

@@ -494,8 +494,10 @@ export default function App() {
         busy={busy}
         onClose={() => setManageOpen(false)}
         onIntake={(hubId, body) =>
-          run('Donation Intake', `Added ${body.qty} ${body.itemType.toLowerCase()}(s) to hub`, () =>
-            coordinatorApi.intake(hubId, body),
+          run(
+            body.action === 'REMOVE' ? 'Remove Hub Stock' : 'Donation Intake',
+            `${body.action === 'REMOVE' ? 'Removed' : 'Added'} ${body.qty} ${body.itemType.toLowerCase()}(s) ${body.action === 'REMOVE' ? 'from' : 'to'} hub`,
+            () => coordinatorApi.intake(hubId, body),
           )
         }
         onCreateHub={(body) =>

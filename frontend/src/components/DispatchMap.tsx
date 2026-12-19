@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { getHubStock } from '../lib/inventory';
 import type { AppState } from '../types';
 
 interface Props {
@@ -51,8 +52,7 @@ export function DispatchMap({ state, onSelectHub, onSelectShelter }: Props) {
         hubName: base?.hubName ?? hubId,
         lat: base?.lat ?? fallback[0],
         lng: base?.lng ?? fallback[1],
-        blankets: b?.availableQty ?? 0,
-        jackets: j?.availableQty ?? 0,
+        ...getHubStock(state.hubs, hubId),
       };
     });
 

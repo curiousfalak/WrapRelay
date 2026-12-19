@@ -31,6 +31,7 @@ async function postJson(path: string, body: unknown): Promise<ApiResult> {
 export interface IntakeBody {
   itemType: ItemType;
   qty: number;
+  action?: 'ADD' | 'REMOVE';
 }
 
 export interface CreateHubBody {

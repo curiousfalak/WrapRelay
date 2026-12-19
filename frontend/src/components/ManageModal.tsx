@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { CreateHubBody, CreateShelterBody, IntakeBody } from '../coordinatorApi';
+import { getHubAvailableQty, getHubStock } from '../lib/inventory';
 import { ITEM_TYPES, type AppState, type ItemType } from '../types';
 
 interface Props {
@@ -13,6 +14,7 @@ interface Props {
 }
 
 type ModalTab = 'intake' | 'hub' | 'shelter';
+type StockAction = 'ADD' | 'REMOVE';
 
 export function ManageModal({ open, state, busy, onClose, onIntake, onCreateHub, onCreateShelter }: Props) {
   const hubIds = [...new Set(state.hubs.map((h) => h.hubId))].sort();
@@ -20,10 +22,17 @@ export function ManageModal({ open, state, busy, onClose, onIntake, onCreateHub,
 
   const [tab, setTab] = useState<ModalTab>('intake');
 
-  // Intake form
+  // Hub stock adjust form (Add / Remove)
   const [hubId, setHubId] = useState(hubIds[0] ?? 'hub-north');
+  const [action, setAction] = useState<StockAction>('ADD');
   const [itemType, setItemType] = useState<ItemType>('BLANKET');
   const [intakeQty, setIntakeQty] = useState(5);
+
+  useEffect(() => {
+    if (hubIds.length > 0 && !hubIds.includes(hubId)) {
+      setHubId(hubIds[0]!);
+    }
+  }, [hubIds, hubId]);
 
   // New Hub form
   const [hubName, setHubName] = useState('');
@@ -42,18 +51,23 @@ export function ManageModal({ open, state, busy, onClose, onIntake, onCreateHub,
 
   if (!open) return null;
 
+  const selectedStock = getHubStock(state.hubs, hubId);
+  const availableForItem = getHubAvailableQty(state.hubs, hubId, itemType);
+  const exceedsStock = action === 'REMOVE' && intakeQty > availableForItem;
+  const itemLabel = itemType === 'BLANKET' ? 'Blankets' : 'Jackets';
+
   return (
     <div
       className="fixed inset-0 z-[800] grid place-items-center bg-black/35 p-4 backdrop-blur-[1px]"
       role="dialog"
       aria-modal="true"
-      aria-label="Manage donations, hubs, and shelters"
+      aria-label="Manage hub stock, hubs, and shelters"
     >
       <div className="w-full max-w-md rounded-2xl border border-[#E6E7EC] bg-white shadow-xl">
         <div className="flex items-center justify-between border-b border-[#E6E7EC] px-5 py-3.5">
           <div>
             <h2 className="text-sm font-semibold text-[#0E0F12]">Coordinator Controls</h2>
-            <p className="text-[11px] text-[#646875]">Add donated stock or register new hubs and shelters</p>
+            <p className="text-[11px] text-[#646875]">Adjust hub inventory or register new hubs and shelters</p>
           </div>
           <button
             type="button"
@@ -70,7 +84,7 @@ export function ManageModal({ open, state, busy, onClose, onIntake, onCreateHub,
           <div className="grid grid-cols-3 rounded-xl bg-[#F4F5F7] p-1">
             {(
               [
-                { id: 'intake', label: 'Add Donations' },
+                { id: 'intake', label: 'Hub Stock' },
                 { id: 'hub', label: 'New Hub' },
                 { id: 'shelter', label: 'New Shelter' },
               ] as const
@@ -95,11 +109,17 @@ export function ManageModal({ open, state, busy, onClose, onIntake, onCreateHub,
               className="space-y-3.5"
               onSubmit={(e) => {
                 e.preventDefault();
-                void onIntake(hubId, { itemType, qty: intakeQty }).then(() => onClose());
+                if (exceedsStock || intakeQty < 1) return;
+                void onIntake(hubId, { itemType, qty: intakeQty, action }).then(() => onClose());
               }}
             >
               <div>
-                <label className="block text-xs font-medium text-[#525866]">Collection Hub</label>
+                <div className="flex items-center justify-between">
+                  <label className="block text-xs font-medium text-[#525866]">Collection Hub</label>
+                  <span className="text-[11px] tabular-nums text-[#646875]">
+                    {selectedStock.blankets}B · {selectedStock.jackets}J available
+                  </span>
+                </div>
                 <select
                   value={hubId}
                   onChange={(e) => setHubId(e.target.value)}
@@ -111,6 +131,26 @@ export function ManageModal({ open, state, busy, onClose, onIntake, onCreateHub,
                     </option>
                   ))}
                 </select>
+              </div>
+
+              <div className="grid grid-cols-2 rounded-lg bg-[#F4F5F7] p-1">
+                {(
+                  [
+                    { id: 'ADD', label: '+ Add Stock' },
+                    { id: 'REMOVE', label: '− Remove Stock' },
+                  ] as const
+                ).map((a) => (
+                  <button
+                    key={a.id}
+                    type="button"
+                    onClick={() => setAction(a.id)}
+                    className={`rounded-md py-1.5 text-xs font-medium transition ${
+                      action === a.id ? 'bg-white text-[#0E0F12] shadow-xs' : 'text-[#646875] hover:text-[#0E0F12]'
+                    }`}
+                  >
+                    {a.label}
+                  </button>
+                ))}
               </div>
 
               <div className="grid grid-cols-2 gap-3">
@@ -130,11 +170,13 @@ export function ManageModal({ open, state, busy, onClose, onIntake, onCreateHub,
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-[#525866]">Quantity Received</label>
+                  <label className="block text-xs font-medium text-[#525866]">
+                    {action === 'ADD' ? 'Quantity to Add' : `Quantity (max ${availableForItem})`}
+                  </label>
                   <input
                     type="number"
                     min={1}
-                    max={500}
+                    max={action === 'REMOVE' ? Math.max(1, availableForItem) : 500}
                     value={intakeQty}
                     onChange={(e) => setIntakeQty(Math.max(1, Number(e.target.value) || 1))}
                     className="mt-1.5 h-9 w-full rounded-lg border border-[#E4E6EB] px-2.5 text-xs font-medium tabular-nums text-[#0E0F12]"
@@ -142,16 +184,22 @@ export function ManageModal({ open, state, busy, onClose, onIntake, onCreateHub,
                 </div>
               </div>
 
-              <p className="text-[11px] text-[#646875]">
-                Atomically increments both hub stock and the total inventory ledger so stock stays balanced.
-              </p>
+              {exceedsStock ? (
+                <p className="text-[11px] font-medium text-rose-600">
+                  Only {availableForItem} {itemLabel.toLowerCase()} available at {hubLabel(hubId)}. Inventory cannot go below 0.
+                </p>
+              ) : (
+                <p className="text-[11px] text-[#646875]">
+                  Updates hub inventory and the global ledger atomically in DynamoDB.
+                </p>
+              )}
 
               <button
                 type="submit"
-                disabled={busy}
+                disabled={busy || exceedsStock || (action === 'REMOVE' && availableForItem === 0)}
                 className="h-9 w-full rounded-lg bg-[#111217] text-xs font-semibold text-white transition enabled:hover:bg-[#1E2028] disabled:opacity-40"
               >
-                Add {intakeQty} {itemType === 'BLANKET' ? 'Blankets' : 'Jackets'}
+                {action === 'ADD' ? `Add ${intakeQty} ${itemLabel}` : `Remove ${intakeQty} ${itemLabel}`}
               </button>
             </form>
           )}

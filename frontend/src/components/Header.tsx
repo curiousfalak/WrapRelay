@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { API_HOST } from '../api';
+import { computeHubInventoryTotals } from '../lib/inventory';
 import { ROLES, type AppState, type Role } from '../types';
 
 interface Props {
@@ -12,6 +13,7 @@ interface Props {
 
 export function Header({ state, role, onRole, onOpenManage, online }: Props) {
   const [showBreakdown, setShowBreakdown] = useState(false);
+  const hubTotals = computeHubInventoryTotals(state.hubs);
   const blankets = state.invariants.BLANKET;
   const jackets = state.invariants.JACKET;
   const allBalanced = blankets.balanced && jackets.balanced;
@@ -51,7 +53,7 @@ export function Header({ state, role, onRole, onOpenManage, online }: Props) {
         </span>
       </div>
 
-      {/* Center: Plain-English stock integrity pill (click to expand live breakdown) */}
+      {/* Center: Dynamic hub inventory totals summed across all hubs + conservation status */}
       <div className="relative hidden xl:block">
         <button
           type="button"
@@ -61,7 +63,7 @@ export function Header({ state, role, onRole, onOpenManage, online }: Props) {
               ? 'border-[#E4E6EB] bg-[#FAFBFD] text-[#0E0F12] hover:bg-[#F3F4F6]'
               : 'border-rose-300 bg-rose-50 text-rose-800'
           }`}
-          title="Click to see where every item is right now"
+          title="Live inventory across all hubs — click for full breakdown"
         >
           <span
             className={`grid h-4 w-4 place-items-center rounded-full text-[10px] font-bold ${
@@ -71,9 +73,9 @@ export function Header({ state, role, onRole, onOpenManage, online }: Props) {
             {allBalanced ? '✓' : '!'}
           </span>
           <span>
-            {allBalanced ? 'All stock accounted for' : 'Stock mismatch detected'} ·{' '}
-            <span className="tabular-nums font-semibold">{blankets.total} Blankets</span> ·{' '}
-            <span className="tabular-nums font-semibold">{jackets.total} Jackets</span>
+            {allBalanced ? 'Hub Stock' : 'Stock mismatch'} ·{' '}
+            <span className="tabular-nums font-semibold">{hubTotals.BLANKET} Blankets</span> ·{' '}
+            <span className="tabular-nums font-semibold">{hubTotals.JACKET} Jackets</span>
           </span>
         </button>
 
@@ -92,16 +94,20 @@ export function Header({ state, role, onRole, onOpenManage, online }: Props) {
             </div>
             <div className="space-y-2 tabular-nums text-[#525866]">
               <div>
-                <p className="font-medium text-[#0E0F12]">Blankets ({blankets.total} total)</p>
+                <p className="font-medium text-[#0E0F12]">
+                  Blankets ({hubTotals.BLANKET} at hubs · {blankets.total} total)
+                </p>
                 <p className="text-[11px]">
-                  {blankets.available} at hubs · {blankets.reserved} reserved · {blankets.inTransit} in transit ·{' '}
+                  {hubTotals.BLANKET} at hubs · {blankets.reserved} reserved · {blankets.inTransit} in transit ·{' '}
                   {blankets.delivered} delivered
                 </p>
               </div>
               <div className="border-t border-[#F0F1F5] pt-2">
-                <p className="font-medium text-[#0E0F12]">Jackets ({jackets.total} total)</p>
+                <p className="font-medium text-[#0E0F12]">
+                  Jackets ({hubTotals.JACKET} at hubs · {jackets.total} total)
+                </p>
                 <p className="text-[11px]">
-                  {jackets.available} at hubs · {jackets.reserved} reserved · {jackets.inTransit} in transit ·{' '}
+                  {hubTotals.JACKET} at hubs · {jackets.reserved} reserved · {jackets.inTransit} in transit ·{' '}
                   {jackets.delivered} delivered
                 </p>
               </div>
@@ -116,7 +122,7 @@ export function Header({ state, role, onRole, onOpenManage, online }: Props) {
           type="button"
           onClick={onOpenManage}
           className="inline-flex h-8 items-center gap-1 rounded-full border border-[#E4E6EB] bg-white px-3 text-xs font-medium text-[#0E0F12] transition hover:bg-[#F7F8FA]"
-          title="Add donated stock or register a new hub or shelter"
+          title="Add or remove hub stock, or register a new hub or shelter"
         >
           <span>+ Manage</span>
         </button>

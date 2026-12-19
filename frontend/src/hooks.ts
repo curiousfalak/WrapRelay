@@ -8,18 +8,28 @@ export function useWrapRelay() {
   const [, setTick] = useState(0);
   const receivedAt = useRef(Date.now());
   const inFlight = useRef(false);
+  const queued = useRef(false);
 
   const refresh = useCallback(async () => {
-    if (inFlight.current) return;
+    if (inFlight.current) {
+      queued.current = true;
+      return;
+    }
     inFlight.current = true;
-    const res = await api.getState();
-    inFlight.current = false;
-    if (res.status === 200) {
-      receivedAt.current = Date.now();
-      setState(res.body as AppState);
-      setError(null);
-    } else {
-      setError(describe(res));
+    try {
+      do {
+        queued.current = false;
+        const res = await api.getState();
+        if (res.status === 200) {
+          receivedAt.current = Date.now();
+          setState(res.body as AppState);
+          setError(null);
+        } else {
+          setError(describe(res));
+        }
+      } while (queued.current);
+    } finally {
+      inFlight.current = false;
     }
   }, []);
 
