@@ -1,4 +1,4 @@
-# WrapRelay 
+# WrapRelay (Blanket Run)
 
 **WrapRelay** helps winter volunteer groups turn donated blankets and jackets into accurate shelter deliveries. It shows what each collection hub has in stock, what nearby shelters need, and which pickups volunteers have claimed—in real time.
 
@@ -85,6 +85,7 @@ This prototype is sized for a single city (`getState` scans the tables, `updateN
 * **Partitioned Reads:** Partition hubs and shelters by `cityId` or 5-char Geohash (`GEO#<hash>`) and replace `Scan` with paginated `Query` calls.
 * **Async Reconciliation:** Publish shelter need drops via **DynamoDB Streams → SQS FIFO** to process large claim batches in the background and notify volunteers via **Amazon SNS**.
 * **Road-Aware Routing:** Keep Haversine as a fast Stage 1 filter to pick the top 3 shelters, then call **Amazon Location Service (Routes)** for real drive times.
+* **Authentication & Role Enforcement:** Auth is intentionally omitted in this demo (using a client-side role switcher) so judges can test multi-volunteer races and admin controls with zero friction. In production, **Amazon Cognito** JWT authorizers on API Gateway would verify identity and derive `volunteerId` and shelter-admin permissions server-side instead of trusting request bodies.
 
 ---
 
