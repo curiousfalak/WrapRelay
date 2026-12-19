@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { getHubStock } from '../lib/inventory';
-import type { AppState } from '../types';
+import type { AppState, Claim } from '../types';
 
 interface Props {
   state: AppState;
   onSelectHub?: (hubId: string) => void;
   onSelectShelter?: (shelterId: string) => void;
+  onSelectClaim?: (claimId: string) => void;
 }
 
 const FALLBACK_COORDS: Record<string, [number, number]> = {
@@ -29,7 +30,55 @@ function urgencyColor(urgency: number): string {
   return '#3B82F6';
 }
 
-export function DispatchMap({ state, onSelectHub, onSelectShelter }: Props) {
+function volunteerColor(volunteerId: string, isReroute: boolean): string {
+  if (isReroute) return '#D97706';
+  const name = volunteerId.toLowerCase();
+  if (name === 'aarav') return '#2563EB';
+  if (name === 'meera') return '#7C3AED';
+  return '#0D9488';
+}
+
+/**
+ * Generates a curved polyline between `from` and `to` with a perpendicular offset
+ * so multiple volunteers on the exact same Hub -> Shelter corridor stay visually distinct.
+ */
+function buildRouteCurve(
+  from: [number, number],
+  to: [number, number],
+  offsetScale: number,
+  segments = 16,
+): { path: [number, number][]; pointAt: (t: number) => [number, number] } {
+  const midLat = (from[0] + to[0]) / 2;
+  const midLng = (from[1] + to[1]) / 2;
+  const dLat = to[0] - from[0];
+  const dLng = to[1] - from[1];
+  const len = Math.hypot(dLat, dLng) || 1;
+
+  // Perpendicular unit vector scaled by route length so the bow looks natural at any distance
+  const perpLat = (-dLng / len) * len * 0.22 * offsetScale;
+  const perpLng = (dLat / len) * len * 0.22 * offsetScale;
+  const ctrl: [number, number] = [midLat + perpLat, midLng + perpLng];
+
+  const pointAt = (t: number): [number, number] => {
+    const u = 1 - t;
+    return [
+      u * u * from[0] + 2 * u * t * ctrl[0] + t * t * to[0],
+      u * u * from[1] + 2 * u * t * ctrl[1] + t * t * to[1],
+    ];
+  };
+
+  if (offsetScale === 0) {
+    return { path: [from, to], pointAt };
+  }
+
+  const path: [number, number][] = [];
+  for (let i = 0; i <= segments; i++) {
+    path.push(pointAt(i / segments));
+  }
+  return { path, pointAt };
+}
+
+export function DispatchMap({ state, onSelectHub, onSelectShelter, onSelectClaim }: Props) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<any>(null);
   const layerRef = useRef<any>(null);
@@ -37,8 +86,10 @@ export function DispatchMap({ state, onSelectHub, onSelectShelter }: Props) {
 
   const onSelectHubRef = useRef(onSelectHub);
   const onSelectShelterRef = useRef(onSelectShelter);
+  const onSelectClaimRef = useRef(onSelectClaim);
   onSelectHubRef.current = onSelectHub;
   onSelectShelterRef.current = onSelectShelter;
+  onSelectClaimRef.current = onSelectClaim;
 
   const points = useMemo(() => {
     const hubIds = [...new Set(state.hubs.map((h) => h.hubId))].sort();
@@ -135,19 +186,63 @@ export function DispatchMap({ state, onSelectHub, onSelectShelter }: Props) {
     points.hubs.forEach((h) => coordById.set(h.hubId, [h.lat, h.lng]));
     points.shelters.forEach((s) => coordById.set(s.shelterId, [s.lat, s.lng]));
 
-    for (const c of state.claims) {
-      if (c.status === 'IN_TRANSIT' || c.status === 'REROUTE_REQUIRED') {
+    // Group active transit claims by Hub -> Shelter pair so parallel volunteers never overlap
+    const transitClaims = state.claims
+      .filter((c) => c.status === 'IN_TRANSIT' || c.status === 'REROUTE_REQUIRED')
+      .sort((a, b) => a.volunteerId.localeCompare(b.volunteerId) || a.claimId.localeCompare(b.claimId));
+
+    const routeGroups = new Map<string, Claim[]>();
+    for (const c of transitClaims) {
+      const key = `${c.hubId}->${c.shelterId}`;
+      const list = routeGroups.get(key) ?? [];
+      list.push(c);
+      routeGroups.set(key, list);
+    }
+
+    for (const claimsOnRoute of routeGroups.values()) {
+      const count = claimsOnRoute.length;
+      claimsOnRoute.forEach((c, idx) => {
         const from = coordById.get(c.hubId);
         const to = coordById.get(c.shelterId);
-        if (from && to) {
-          L.polyline([from, to], {
-            color: c.status === 'REROUTE_REQUIRED' ? '#F59E0B' : '#2563EB',
-            weight: 2.5,
-            opacity: 0.8,
-            dashArray: '6 6',
-          }).addTo(group);
-        }
-        if (c.status === 'REROUTE_REQUIRED' && c.suggestedShelterId && to) {
+        if (!from || !to) return;
+
+        const isReroute = c.status === 'REROUTE_REQUIRED';
+        const color = volunteerColor(c.volunteerId, isReroute);
+
+        // Spread parallel routes symmetrically (-1, +1 for 2; -1, 0, +1 for 3; etc.)
+        const offsetScale = count === 1 ? 0 : (idx - (count - 1) / 2) * 1.15;
+        const { path, pointAt } = buildRouteCurve(from, to, offsetScale);
+
+        L.polyline(path, {
+          color,
+          weight: 2.75,
+          opacity: 0.85,
+          dashArray: '6 6',
+        }).addTo(group);
+
+        // Stagger volunteer marker positions along the curve so badges never collide
+        const t = count === 1 ? 0.5 : 0.34 + (idx / Math.max(1, count - 1)) * 0.32;
+        const markerPos = pointAt(t);
+        const itemUnit = c.itemType === 'BLANKET' ? 'B' : 'J';
+        const statusTag = isReroute ? ' · Reroute' : '';
+
+        const vHtml = `
+          <div class="wr-volunteer-pin${isReroute ? ' wr-volunteer-pin-reroute' : ''}" style="--v-color:${color}">
+            <span class="wr-volunteer-dot" aria-hidden="true"></span>
+            <span class="wr-volunteer-name">${escapeHtml(c.volunteerId)}</span>
+            <span class="wr-volunteer-qty">${c.quantity}${itemUnit}${statusTag}</span>
+          </div>`;
+
+        const vIcon = L.divIcon({
+          className: 'wr-pin-wrapper',
+          html: vHtml,
+          iconSize: undefined,
+          iconAnchor: [52, 14],
+        });
+        const vMarker = L.marker(markerPos, { icon: vIcon, zIndexOffset: 320 + idx }).addTo(group);
+        vMarker.on('click', () => onSelectClaimRef.current?.(c.claimId));
+
+        if (isReroute && c.suggestedShelterId) {
           const rerouteTo = coordById.get(c.suggestedShelterId);
           if (rerouteTo) {
             L.polyline([to, rerouteTo], {
@@ -158,7 +253,7 @@ export function DispatchMap({ state, onSelectHub, onSelectShelter }: Props) {
             }).addTo(group);
           }
         }
-      }
+      });
     }
 
     for (const h of points.hubs) {
