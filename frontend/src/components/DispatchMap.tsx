@@ -38,9 +38,22 @@ function volunteerColor(volunteerId: string, isReroute: boolean): string {
   return '#0D9488';
 }
 
+function formatBundleQty(blankets: number, jackets: number): string {
+  const parts: string[] = [];
+  if (blankets > 0) parts.push(`${blankets}B`);
+  if (jackets > 0) parts.push(`${jackets}J`);
+  return parts.join(' ') || '0';
+}
+
+function distSq(a: [number, number], b: [number, number]): number {
+  const dLat = a[0] - b[0];
+  const dLng = a[1] - b[1];
+  return dLat * dLat + dLng * dLng;
+}
+
 /**
  * Generates a curved polyline between `from` and `to` with a perpendicular offset
- * so multiple volunteers on the exact same Hub -> Shelter corridor stay visually distinct.
+ * so multiple volunteers sharing the same corridor stay visually distinct.
  */
 function buildRouteCurve(
   from: [number, number],
@@ -54,7 +67,6 @@ function buildRouteCurve(
   const dLng = to[1] - from[1];
   const len = Math.hypot(dLat, dLng) || 1;
 
-  // Perpendicular unit vector scaled by route length so the bow looks natural at any distance
   const perpLat = (-dLng / len) * len * 0.22 * offsetScale;
   const perpLng = (dLat / len) * len * 0.22 * offsetScale;
   const ctrl: [number, number] = [midLat + perpLat, midLng + perpLng];
@@ -76,6 +88,23 @@ function buildRouteCurve(
     path.push(pointAt(i / segments));
   }
   return { path, pointAt };
+}
+
+interface RouteLeg {
+  volunteerId: string;
+  fromId: string;
+  toId: string;
+  from: [number, number];
+  to: [number, number];
+  legIndex: number;
+  totalStops: number;
+  stopBlankets: number;
+  stopJackets: number;
+  totalBlankets: number;
+  totalJackets: number;
+  hasReroute: boolean;
+  primaryClaimId: string;
+  suggestedShelterId: string | null;
 }
 
 export function DispatchMap({ state, onSelectHub, onSelectShelter, onSelectClaim }: Props) {
@@ -186,66 +215,173 @@ export function DispatchMap({ state, onSelectHub, onSelectShelter, onSelectClaim
     points.hubs.forEach((h) => coordById.set(h.hubId, [h.lat, h.lng]));
     points.shelters.forEach((s) => coordById.set(s.shelterId, [s.lat, s.lng]));
 
-    // Group active transit claims by Hub -> Shelter pair so parallel volunteers never overlap
+    // 1. Group active transit claims BY VOLUNTEER so each person has 1 marker and 1 chained multi-stop route
     const transitClaims = state.claims
       .filter((c) => c.status === 'IN_TRANSIT' || c.status === 'REROUTE_REQUIRED')
       .sort((a, b) => a.volunteerId.localeCompare(b.volunteerId) || a.claimId.localeCompare(b.claimId));
 
-    const routeGroups = new Map<string, Claim[]>();
+    const byVolunteer = new Map<string, Claim[]>();
     for (const c of transitClaims) {
-      const key = `${c.hubId}->${c.shelterId}`;
-      const list = routeGroups.get(key) ?? [];
+      const list = byVolunteer.get(c.volunteerId) ?? [];
       list.push(c);
-      routeGroups.set(key, list);
+      byVolunteer.set(c.volunteerId, list);
     }
 
-    for (const claimsOnRoute of routeGroups.values()) {
-      const count = claimsOnRoute.length;
-      claimsOnRoute.forEach((c, idx) => {
-        const from = coordById.get(c.hubId);
-        const to = coordById.get(c.shelterId);
-        if (!from || !to) return;
+    const allLegs: RouteLeg[] = [];
 
-        const isReroute = c.status === 'REROUTE_REQUIRED';
-        const color = volunteerColor(c.volunteerId, isReroute);
+    for (const [volunteerId, vClaims] of byVolunteer.entries()) {
+      const firstClaim = vClaims[0];
+      if (!firstClaim) continue;
+      const startHubId = firstClaim.hubId;
+      const startCoord = coordById.get(startHubId);
+      if (!startCoord) continue;
 
-        // Spread parallel routes symmetrically (-1, +1 for 2; -1, 0, +1 for 3; etc.)
+      // Merge multiple claims to the same shelter into a single stop
+      const stopMap = new Map<
+        string,
+        {
+          shelterId: string;
+          coord: [number, number];
+          blankets: number;
+          jackets: number;
+          hasReroute: boolean;
+          primaryClaimId: string;
+          suggestedShelterId: string | null;
+        }
+      >();
+
+      let totalBlankets = 0;
+      let totalJackets = 0;
+
+      for (const c of vClaims) {
+        const sCoord = coordById.get(c.shelterId);
+        if (!sCoord) continue;
+        if (c.itemType === 'BLANKET') totalBlankets += c.quantity;
+        else totalJackets += c.quantity;
+
+        const existing = stopMap.get(c.shelterId);
+        if (existing) {
+          if (c.itemType === 'BLANKET') existing.blankets += c.quantity;
+          else existing.jackets += c.quantity;
+          if (c.status === 'REROUTE_REQUIRED') {
+            existing.hasReroute = true;
+            if (!existing.suggestedShelterId && c.suggestedShelterId) {
+              existing.suggestedShelterId = c.suggestedShelterId;
+            }
+          }
+        } else {
+          stopMap.set(c.shelterId, {
+            shelterId: c.shelterId,
+            coord: sCoord,
+            blankets: c.itemType === 'BLANKET' ? c.quantity : 0,
+            jackets: c.itemType === 'JACKET' ? c.quantity : 0,
+            hasReroute: c.status === 'REROUTE_REQUIRED',
+            primaryClaimId: c.claimId,
+            suggestedShelterId: c.status === 'REROUTE_REQUIRED' ? c.suggestedShelterId : null,
+          });
+        }
+      }
+
+      // Order stops geographically from the starting hub so chained legs flow cleanly
+      const stops = [...stopMap.values()].sort(
+        (a, b) => distSq(startCoord, a.coord) - distSq(startCoord, b.coord),
+      );
+
+      let prevId = startHubId;
+      let prevCoord = startCoord;
+
+      stops.forEach((stop, idx) => {
+        allLegs.push({
+          volunteerId,
+          fromId: prevId,
+          toId: stop.shelterId,
+          from: prevCoord,
+          to: stop.coord,
+          legIndex: idx,
+          totalStops: stops.length,
+          stopBlankets: stop.blankets,
+          stopJackets: stop.jackets,
+          totalBlankets,
+          totalJackets,
+          hasReroute: stop.hasReroute,
+          primaryClaimId: stop.primaryClaimId,
+          suggestedShelterId: stop.suggestedShelterId,
+        });
+        prevId = stop.shelterId;
+        prevCoord = stop.coord;
+      });
+    }
+
+    // 2. Group legs sharing the same corridor (undirected) so different volunteers never overlap
+    const corridorGroups = new Map<string, RouteLeg[]>();
+    for (const leg of allLegs) {
+      const corridorKey = [leg.fromId, leg.toId].sort().join('<->');
+      const list = corridorGroups.get(corridorKey) ?? [];
+      list.push(leg);
+      corridorGroups.set(corridorKey, list);
+    }
+
+    for (const legsOnCorridor of corridorGroups.values()) {
+      const count = legsOnCorridor.length;
+      legsOnCorridor.forEach((leg, idx) => {
+        const color = volunteerColor(leg.volunteerId, leg.hasReroute);
         const offsetScale = count === 1 ? 0 : (idx - (count - 1) / 2) * 1.15;
-        const { path, pointAt } = buildRouteCurve(from, to, offsetScale);
+        const { path, pointAt } = buildRouteCurve(leg.from, leg.to, offsetScale);
 
         L.polyline(path, {
           color,
-          weight: 2.75,
-          opacity: 0.85,
-          dashArray: '6 6',
+          weight: leg.legIndex === 0 ? 2.75 : 2.25,
+          opacity: leg.legIndex === 0 ? 0.88 : 0.72,
+          dashArray: leg.legIndex === 0 ? '6 6' : '3 6',
         }).addTo(group);
 
-        // Stagger volunteer marker positions along the curve so badges never collide
         const t = count === 1 ? 0.5 : 0.34 + (idx / Math.max(1, count - 1)) * 0.32;
         const markerPos = pointAt(t);
-        const itemUnit = c.itemType === 'BLANKET' ? 'B' : 'J';
-        const statusTag = isReroute ? ' · Reroute' : '';
 
-        const vHtml = `
-          <div class="wr-volunteer-pin${isReroute ? ' wr-volunteer-pin-reroute' : ''}" style="--v-color:${color}">
-            <span class="wr-volunteer-dot" aria-hidden="true"></span>
-            <span class="wr-volunteer-name">${escapeHtml(c.volunteerId)}</span>
-            <span class="wr-volunteer-qty">${c.quantity}${itemUnit}${statusTag}</span>
-          </div>`;
+        if (leg.legIndex === 0) {
+          // Single primary volunteer marker for this person
+          const totalLabel = formatBundleQty(leg.totalBlankets, leg.totalJackets);
+          const stopsSuffix = leg.totalStops > 1 ? ` · ${leg.totalStops} stops` : '';
+          const statusTag = leg.hasReroute ? ' · Reroute' : '';
 
-        const vIcon = L.divIcon({
-          className: 'wr-pin-wrapper',
-          html: vHtml,
-          iconSize: undefined,
-          iconAnchor: [52, 14],
-        });
-        const vMarker = L.marker(markerPos, { icon: vIcon, zIndexOffset: 320 + idx }).addTo(group);
-        vMarker.on('click', () => onSelectClaimRef.current?.(c.claimId));
+          const vHtml = `
+            <div class="wr-volunteer-pin${leg.hasReroute ? ' wr-volunteer-pin-reroute' : ''}" style="--v-color:${color}">
+              <span class="wr-volunteer-dot" aria-hidden="true"></span>
+              <span class="wr-volunteer-name">${escapeHtml(leg.volunteerId)}</span>
+              <span class="wr-volunteer-qty">${totalLabel}${stopsSuffix}${statusTag}</span>
+            </div>`;
 
-        if (isReroute && c.suggestedShelterId) {
-          const rerouteTo = coordById.get(c.suggestedShelterId);
+          const vIcon = L.divIcon({
+            className: 'wr-pin-wrapper',
+            html: vHtml,
+            iconSize: undefined,
+            iconAnchor: [56, 14],
+          });
+          const vMarker = L.marker(markerPos, { icon: vIcon, zIndexOffset: 340 + idx }).addTo(group);
+          vMarker.on('click', () => onSelectClaimRef.current?.(leg.primaryClaimId));
+        } else {
+          // Lightweight secondary stop chip (no duplicate volunteer name)
+          const stopQty = formatBundleQty(leg.stopBlankets, leg.stopJackets);
+          const sHtml = `
+            <div class="wr-stop-chip" style="--v-color:${color}">
+              <span class="wr-stop-dot" aria-hidden="true"></span>
+              <span>Stop ${leg.legIndex + 1} · ${stopQty}</span>
+            </div>`;
+
+          const sIcon = L.divIcon({
+            className: 'wr-pin-wrapper',
+            html: sHtml,
+            iconSize: undefined,
+            iconAnchor: [42, 11],
+          });
+          const sMarker = L.marker(markerPos, { icon: sIcon, zIndexOffset: 300 + idx }).addTo(group);
+          sMarker.on('click', () => onSelectClaimRef.current?.(leg.primaryClaimId));
+        }
+
+        if (leg.hasReroute && leg.suggestedShelterId) {
+          const rerouteTo = coordById.get(leg.suggestedShelterId);
           if (rerouteTo) {
-            L.polyline([to, rerouteTo], {
+            L.polyline([leg.to, rerouteTo], {
               color: '#4F46E5',
               weight: 3,
               opacity: 0.9,
@@ -256,9 +392,10 @@ export function DispatchMap({ state, onSelectHub, onSelectShelter, onSelectClaim
       });
     }
 
+    // 3. Hub markers (available stock)
     for (const h of points.hubs) {
       const html = `
-        <div class="wr-pin">
+        <div class="wr-pin" title="Available stock at ${escapeHtml(h.hubName)}">
           <span class="wr-pin-hub-badge" aria-hidden="true">
             <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6">
               <path d="M12 3l9 9-9 9-9-9 9-9z"></path>
@@ -273,15 +410,21 @@ export function DispatchMap({ state, onSelectHub, onSelectShelter, onSelectClaim
       marker.on('click', () => onSelectHubRef.current?.(h.hubId));
     }
 
+    // 4. Shelter markers (remaining unmet need)
     for (const s of points.shelters) {
+      const isCovered = s.unmetBlankets === 0 && s.unmetJackets === 0;
+      const metaHtml = isCovered
+        ? `<span class="wr-pin-covered">✓ Covered</span>`
+        : `<span class="wr-pin-meta">Need ${s.unmetBlankets}B ${s.unmetJackets}J</span>`;
+
       const html = `
-        <div class="wr-pin">
+        <div class="wr-pin" title="Remaining unmet need at ${escapeHtml(s.shelterName)}">
           <span class="wr-pin-dot" style="background:${urgencyColor(s.urgency)}"></span>
           <span class="wr-pin-name">${escapeHtml(s.shelterName)}</span>
           <span class="wr-pin-sep">·</span>
-          <span class="wr-pin-meta">${s.unmetBlankets}B ${s.unmetJackets}J</span>
+          ${metaHtml}
         </div>`;
-      const icon = L.divIcon({ className: 'wr-pin-wrapper', html, iconSize: undefined, iconAnchor: [75, 16] });
+      const icon = L.divIcon({ className: 'wr-pin-wrapper', html, iconSize: undefined, iconAnchor: [82, 16] });
       const marker = L.marker([s.lat, s.lng], { icon, zIndexOffset: 150 }).addTo(group);
       marker.on('click', () => onSelectShelterRef.current?.(s.shelterId));
     }
