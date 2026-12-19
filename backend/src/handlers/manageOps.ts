@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { TransactWriteCommand } from '@aws-sdk/lib-dynamodb';
+import { GetCommand, TransactWriteCommand } from '@aws-sdk/lib-dynamodb';
 import { ddb, TABLES } from '../lib/db';
 import { cancellationCodes, json, parseBody, pathParam, withErrors } from '../lib/http';
 import {
@@ -31,44 +31,104 @@ export const handler = withErrors(async (event) => {
     if (hubId === LEDGER_HUB_ID) return json(400, { error: 'INVALID_HUB_ID' });
 
     const req = parseBody(event, intakeRequestSchema);
+    const isRemove = req.action === 'REMOVE';
 
     try {
-      await ddb.send(
-        new TransactWriteCommand({
-          TransactItems: [
-            {
-              Update: {
-                TableName: TABLES.hubs,
-                Key: { hubId, itemType: req.itemType },
-                UpdateExpression: 'SET availableQty = availableQty + :qty, #version = #version + :one, updatedAt = :now',
-                ConditionExpression: 'attribute_exists(hubId)',
-                ExpressionAttributeNames: { '#version': 'version' },
-                ExpressionAttributeValues: { ':qty': req.qty, ':one': 1, ':now': now },
-              },
-            },
-            {
-              Update: {
-                TableName: TABLES.hubs,
-                Key: { hubId: LEDGER_HUB_ID, itemType: req.itemType },
-                UpdateExpression: 'SET expectedTotal = if_not_exists(expectedTotal, :seed) + :qty, updatedAt = :now',
-                ExpressionAttributeValues: {
-                  ':seed': SEED_TOTALS[req.itemType],
-                  ':qty': req.qty,
-                  ':now': now,
+      if (isRemove) {
+        await ddb.send(
+          new TransactWriteCommand({
+            TransactItems: [
+              {
+                Update: {
+                  TableName: TABLES.hubs,
+                  Key: { hubId, itemType: req.itemType },
+                  UpdateExpression: 'SET availableQty = availableQty - :qty, #version = #version + :one, updatedAt = :now',
+                  ConditionExpression: 'attribute_exists(hubId) AND availableQty >= :qty',
+                  ExpressionAttributeNames: { '#version': 'version' },
+                  ExpressionAttributeValues: { ':qty': req.qty, ':one': 1, ':now': now },
                 },
               },
-            },
-          ],
-        }),
-      );
+              {
+                Update: {
+                  TableName: TABLES.hubs,
+                  Key: { hubId: LEDGER_HUB_ID, itemType: req.itemType },
+                  UpdateExpression: 'SET expectedTotal = expectedTotal - :qty, updatedAt = :now',
+                  ConditionExpression: 'attribute_exists(hubId) AND expectedTotal >= :qty',
+                  ExpressionAttributeValues: { ':qty': req.qty, ':now': now },
+                },
+              },
+            ],
+          }),
+        );
+      } else {
+        await ddb.send(
+          new TransactWriteCommand({
+            TransactItems: [
+              {
+                Update: {
+                  TableName: TABLES.hubs,
+                  Key: { hubId, itemType: req.itemType },
+                  UpdateExpression: 'SET availableQty = availableQty + :qty, #version = #version + :one, updatedAt = :now',
+                  ConditionExpression: 'attribute_exists(hubId)',
+                  ExpressionAttributeNames: { '#version': 'version' },
+                  ExpressionAttributeValues: { ':qty': req.qty, ':one': 1, ':now': now },
+                },
+              },
+              {
+                Update: {
+                  TableName: TABLES.hubs,
+                  Key: { hubId: LEDGER_HUB_ID, itemType: req.itemType },
+                  UpdateExpression: 'SET expectedTotal = if_not_exists(expectedTotal, :seed) + :qty, updatedAt = :now',
+                  ExpressionAttributeValues: {
+                    ':seed': SEED_TOTALS[req.itemType],
+                    ':qty': req.qty,
+                    ':now': now,
+                  },
+                },
+              },
+            ],
+          }),
+        );
+      }
     } catch (err) {
       const codes = cancellationCodes(err);
-      if (codes?.[0] === 'ConditionalCheckFailed') return json(404, { error: 'HUB_NOT_FOUND' });
+      if (codes?.[0] === 'ConditionalCheckFailed') {
+        if (isRemove) {
+          const existing = (
+            await ddb.send(
+              new GetCommand({
+                TableName: TABLES.hubs,
+                Key: { hubId, itemType: req.itemType },
+                ConsistentRead: true,
+              }),
+            )
+          ).Item as Hub | undefined;
+          if (!existing) return json(404, { error: 'HUB_NOT_FOUND' });
+          return json(409, {
+            error: 'INSUFFICIENT_STOCK',
+            message: `Only ${existing.availableQty} available at ${existing.hubName}; cannot remove ${req.qty}.`,
+            availableQty: existing.availableQty,
+          });
+        }
+        return json(404, { error: 'HUB_NOT_FOUND' });
+      }
+      if (isRemove && codes?.[1] === 'ConditionalCheckFailed') {
+        return json(409, { error: 'INSUFFICIENT_STOCK', message: 'Ledger total cannot drop below zero.' });
+      }
       throw err;
     }
 
-    logger.info('hub intake recorded', { hubId, itemType: req.itemType, qty: req.qty });
-    return json(200, { ok: true, hubId, itemType: req.itemType, addedQty: req.qty });
+    const delta = isRemove ? -req.qty : req.qty;
+    logger.info('hub stock adjusted', { hubId, itemType: req.itemType, action: req.action, qty: req.qty, delta });
+    return json(200, {
+      ok: true,
+      hubId,
+      itemType: req.itemType,
+      action: req.action,
+      addedQty: isRemove ? 0 : req.qty,
+      removedQty: isRemove ? req.qty : 0,
+      delta,
+    });
   }
 
   if (event.routeKey === 'POST /hubs') {
