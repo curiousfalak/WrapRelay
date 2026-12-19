@@ -31,7 +31,7 @@ Switch to the AWS console, in this order:
 One line on the invariants and the tests (56 tests, including a 200-way race against DynamoDB).
 
 ## Before you record
-- [ ] Deployed with `npm run deploy:demo` (reset routes enabled)
+- [ ] Deployed with `DemoMode=true` and `AllowedOrigin=https://<your-amplify-domain>` (see `docs/DEPLOYMENT.md`)
 - [ ] `VITE_API_URL` set in Amplify and the site shows live data
 - [ ] Reset Demo Data clicked once
-- [ ] After recording: `npm run deploy:lock`
+- [ ] After judging closes: deploy with `DemoMode=false` and the same `AllowedOrigin`

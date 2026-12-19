@@ -54,7 +54,10 @@ sam build && sam deploy --stack-name wraprelay --region ap-southeast-2 --resolve
 ## 4. After the demo
 
 ```bash
-npm run deploy:lock    # DemoMode=false: reset/expire routes return 404 again
+# Pass the same AllowedOrigin so CORS stays locked to your Amplify domain
+sam build && sam deploy --stack-name wraprelay --region ap-southeast-2 --resolve-s3 \
+  --capabilities CAPABILITY_IAM --no-confirm-changeset --no-fail-on-empty-changeset \
+  --parameter-overrides DemoMode=false AllowedOrigin=https://<branch>.<id>.amplifyapp.com
 ```
 
 To remove everything: `sam delete --stack-name wraprelay --region ap-southeast-2`, then delete the Amplify app.

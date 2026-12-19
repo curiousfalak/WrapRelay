@@ -15,6 +15,7 @@ Parameters:
 
 Globals:
   Function:
+    Tracing: Active
     Runtime: nodejs22.x
     Architectures: [arm64]
     MemorySize: 256
@@ -38,6 +39,9 @@ Resources:
         AllowMethods: [GET, POST, PATCH, OPTIONS]
         AllowHeaders: [content-type, idempotency-key]
         MaxAge: 600
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 50
+        ThrottlingRateLimit: 25
 
   HubsTable:
     Type: AWS::DynamoDB::Table
@@ -280,6 +284,97 @@ Resources:
         ExpireClaim:
           Type: HttpApi
           Properties: { ApiId: !Ref Api, Method: POST, Path: '/demo/expire-claim/{id}' }
+
+  Api5xxAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: HTTP API 5xx server errors
+      Namespace: AWS/ApiGateway
+      MetricName: 5xx
+      Dimensions:
+        - Name: ApiId
+          Value: !Ref Api
+        - Name: Stage
+          Value: $default
+      Statistic: Sum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+
+  ClaimBundleErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: Unhandled errors in ClaimBundleFunction
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref ClaimBundleFunction
+      Statistic: Sum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+
+  OpsDashboard:
+    Type: AWS::CloudWatch::Dashboard
+    Properties:
+      DashboardName: !Sub '${AWS::StackName}-ops'
+      DashboardBody: !Sub |
+        {
+          "widgets": [
+            {
+              "type": "metric",
+              "width": 12,
+              "height": 6,
+              "properties": {
+                "title": "HTTP API Requests & Errors",
+                "region": "${AWS::Region}",
+                "period": 60,
+                "stat": "Sum",
+                "metrics": [
+                  ["AWS/ApiGateway", "Count", "ApiId", "${Api}", "Stage", "$default"],
+                  [".", "4xx", ".", ".", ".", "."],
+                  [".", "5xx", ".", ".", ".", "."]
+                ]
+              }
+            },
+            {
+              "type": "metric",
+              "width": 12,
+              "height": 6,
+              "properties": {
+                "title": "HTTP API Latency (ms)",
+                "region": "${AWS::Region}",
+                "period": 60,
+                "stat": "p95",
+                "metrics": [
+                  ["AWS/ApiGateway", "Latency", "ApiId", "${Api}", "Stage", "$default"]
+                ]
+              }
+            },
+            {
+              "type": "metric",
+              "width": 24,
+              "height": 6,
+              "properties": {
+                "title": "Claim & Reroute Lambda Invocations / Errors",
+                "region": "${AWS::Region}",
+                "period": 60,
+                "stat": "Sum",
+                "metrics": [
+                  ["AWS/Lambda", "Invocations", "FunctionName", "${ClaimBundleFunction}"],
+                  [".", "Errors", ".", "."],
+                  [".", "Invocations", ".", "${RerouteClaimFunction}"],
+                  [".", "Errors", ".", "."]
+                ]
+              }
+            }
+          ]
+        }
 
 Outputs:
   ApiUrl:

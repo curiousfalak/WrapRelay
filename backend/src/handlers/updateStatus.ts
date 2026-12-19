@@ -217,7 +217,10 @@ export const handler = withErrors(async (event) => {
     const codes = cancellationCodes(err);
     if (!codes) throw err;
 
-    if (requestKey && codes[0] === 'ConditionalCheckFailed') {
+    if (requestKey && (codes[0] === 'ConditionalCheckFailed' || codes.includes('TransactionConflict'))) {
+      if (codes.includes('TransactionConflict')) {
+        await new Promise((resolve) => setTimeout(resolve, 80));
+      }
       const replayed = resolvePrior(await lookupRequest(requestKey, requestHash));
       if (replayed) return replayed;
     }
