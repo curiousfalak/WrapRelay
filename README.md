@@ -8,7 +8,7 @@ A serverless winter aid inventory and volunteer dispatch app built on AWS. WrapR
 
 ## Screenshots
 
-![WrapRelay main dispatch map, live zero-sum stock breakdown, and shelter demand panel](doc/main.jpeg)
+![WrapRelay main dispatch map, live zero-sum stock breakdown, and shelter demand panel](doc/mainview.jpeg)
 
 | Mid-Route Reroute Triggered | Chained Multi-Stop Route |
 | :---: | :---: |
