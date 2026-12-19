@@ -87,3 +87,7 @@
   background: rgba(255, 255, 255, 0.78) !important;
   backdrop-filter: blur(4px);
 }
+
+.leaflet-tile-pane {
+  filter: saturate(0.35) brightness(1.04) contrast(0.92);
+}
