@@ -1,14 +1,14 @@
 import { useState } from 'react';
 import { api, describe, type ClaimBody } from '../api';
 import type { AppState } from '../types';
-import { ConservationBars } from './ConservationBars';
 
 interface Props {
   state: AppState;
   refresh: () => Promise<void>;
+  onActivity?: () => void;
 }
 
-export function DemoDrawer({ state, refresh }: Props) {
+export function DemoDrawer({ state, refresh, onActivity }: Props) {
   const [showLogs, setShowLogs] = useState(false);
   const [summary, setSummary] = useState<string | null>(null);
   const [log, setLog] = useState<string[]>([]);
@@ -16,13 +16,14 @@ export function DemoDrawer({ state, refresh }: Props) {
 
   const push = (headline: string, lines: string[]) => {
     setSummary(headline);
-    setLog((l) => [...lines, ...l].slice(0, 40));
+    setLog((l) => [...lines, ...l].slice(0, 60));
   };
 
-  const guard = async (fn: () => Promise<void>) => {
+  const guard = async (fn: () => Promise<void>, switchToPickups = false) => {
     setRunning(true);
     try {
       await fn();
+      if (switchToPickups) onActivity?.();
     } finally {
       setRunning(false);
       await refresh();
@@ -55,11 +56,11 @@ export function DemoDrawer({ state, refresh }: Props) {
       );
       const wins = results.filter((r) => r.status === 200).length;
       const blocked = results.length - wins;
-      push(`${wins} won, ${blocked} blocked · stock balanced`, [
+      push(`${wins} won, ${blocked} blocked · balanced`, [
         `Race: 10 parallel claims of ${body.qty} blankets → ${wins} × 200, ${blocked} × 409`,
         ...results.map((r, i) => `  racer-${i + 1}: [${r.status}] ${r.ms} ms${r.status === 409 ? ` ${r.body?.reason ?? 'CONFLICT'}` : ''}`),
       ]);
-    });
+    }, true);
 
   const doubleTap = () =>
     guard(async () => {
@@ -76,7 +77,7 @@ export function DemoDrawer({ state, refresh }: Props) {
             `  call ${i + 1}: [${r.status}] ${r.ms} ms ${r.body?.claimId ?? r.body?.reason ?? ''}${r.body?.replayed ? ' (replayed)' : ''}`,
         ),
       ]);
-    });
+    }, true);
 
   const simulateReroute = () =>
     guard(async () => {
@@ -135,13 +136,13 @@ export function DemoDrawer({ state, refresh }: Props) {
         return push(`Need update failed: ${describe(needRes)}`, [`Mid-route step 3 failed: ${describe(needRes)}`]);
       }
 
-      push('Mid-route need dropped → 2 blankets flagged for reroute', [
+      push('Mid-route need dropped → reroute ready', [
         `Mid-Route Reroute Demo (claim ${claimId.slice(0, 12)}…):`,
         '  1. Aarav claimed 4 blankets (North Hub → Shelter Alpha) [200]',
         '  2. Aarav marked bundle IN_TRANSIT [200]',
-        `  3. Shelter Alpha reduced need to ${targetNeed} → 2 excess flagged REROUTE_REQUIRED (see Active Pickups)`,
+        `  3. Shelter Alpha reduced need to ${targetNeed} → 2 excess flagged REROUTE_REQUIRED`,
       ]);
-    });
+    }, true);
 
   const expire = () =>
     guard(async () => {
@@ -151,10 +152,10 @@ export function DemoDrawer({ state, refresh }: Props) {
       }
       const res = await api.expire(claim.claimId);
       push(
-        res.status === 200 ? 'Lease expired · stock returned' : `Expire failed: ${describe(res)}`,
+        res.status === 200 ? 'Lease expired · ready to release' : `Expire failed: ${describe(res)}`,
         [`Expire lease ${claim.claimId.slice(0, 12)}…: ${res.status === 200 ? 'expired' : describe(res)}`],
       );
-    });
+    }, true);
 
   const reset = () =>
     guard(async () => {
@@ -165,58 +166,121 @@ export function DemoDrawer({ state, refresh }: Props) {
       );
     });
 
-  const pillBtn =
-    'rounded-full border border-[#E4E4EA] bg-white px-3 py-1 text-xs font-medium text-[#0E0F12] transition hover:bg-[#F7F7F9] disabled:opacity-40';
-
   return (
-    <section className="rounded-2xl border border-[#E4E4EA] bg-white px-5 py-4 shadow-[0_1px_2px_rgba(0,0,0,0.02)]">
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-        <ConservationBars state={state} />
+    <>
+      <div className="flex flex-1 flex-col justify-between gap-4 p-4">
+        <div className="space-y-2">
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-[#646875]">Hard-Part Tests</p>
 
-        <div className="flex flex-col items-start gap-2 border-t border-[#ECECF2] pt-3 lg:items-end lg:border-l lg:border-t-0 lg:pl-5 lg:pt-0">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="mr-1 text-xs font-medium text-[#646875]">Hard-Part Tests:</span>
-            <button className={pillBtn} disabled={running} onClick={() => void race()}>10x Race</button>
-            <button className={pillBtn} disabled={running} onClick={() => void doubleTap()}>Double-Tap</button>
+          <button
+            disabled={running}
+            onClick={() => void race()}
+            className="flex w-full items-center justify-between rounded-xl border border-[#E4E4EA] bg-white px-3 py-2 text-left transition hover:border-slate-300 hover:bg-[#FAFAFC] disabled:opacity-40"
+          >
+            <div>
+              <div className="text-xs font-semibold text-[#0E0F12]">10x Race</div>
+              <div className="text-[10px] text-[#646875]">Optimistic lock · 1 win, 9 × 409</div>
+            </div>
+            <span className="text-xs text-slate-400">→</span>
+          </button>
+
+          <button
+            disabled={running}
+            onClick={() => void doubleTap()}
+            className="flex w-full items-center justify-between rounded-xl border border-[#E4E4EA] bg-white px-3 py-2 text-left transition hover:border-slate-300 hover:bg-[#FAFAFC] disabled:opacity-40"
+          >
+            <div>
+              <div className="text-xs font-semibold text-[#0E0F12]">Double-Tap</div>
+              <div className="text-[10px] text-[#646875]">Idempotency-Key replay check</div>
+            </div>
+            <span className="text-xs text-slate-400">→</span>
+          </button>
+
+          <button
+            disabled={running}
+            onClick={() => void simulateReroute()}
+            className="flex w-full items-center justify-between rounded-xl border border-indigo-200 bg-indigo-50/90 px-3 py-2 text-left transition hover:bg-indigo-100/80 disabled:opacity-40"
+          >
+            <div>
+              <div className="text-xs font-semibold text-indigo-900">Mid-Route Reroute</div>
+              <div className="text-[10px] text-indigo-700">Drop need in-transit · split stock</div>
+            </div>
+            <span className="text-xs text-indigo-500">→</span>
+          </button>
+
+          <div className="grid grid-cols-2 gap-2 pt-1">
             <button
-              className="rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 text-xs font-medium text-indigo-700 transition hover:bg-indigo-100 disabled:opacity-40"
               disabled={running}
-              onClick={() => void simulateReroute()}
-              title="Claims 4 blankets for Aarav, marks In Transit, and drops Shelter Alpha's need mid-route"
+              onClick={() => void expire()}
+              className="rounded-xl border border-[#E4E4EA] bg-white px-2.5 py-1.5 text-xs font-medium text-[#0E0F12] transition hover:bg-[#F7F7F9] disabled:opacity-40"
             >
-              Mid-Route Reroute
+              Expire Lease
             </button>
-            <button className={pillBtn} disabled={running} onClick={() => void expire()}>Expire</button>
             <button
-              className="rounded-full border border-rose-200 bg-white px-3 py-1 text-xs font-medium text-rose-700 transition hover:bg-rose-50 disabled:opacity-40"
               disabled={running}
               onClick={() => void reset()}
+              className="rounded-xl border border-rose-200 bg-rose-50/60 px-2.5 py-1.5 text-xs font-medium text-rose-700 transition hover:bg-rose-50 disabled:opacity-40"
             >
-              Reset
-            </button>
-          </div>
-
-          <div className="flex items-center gap-3">
-            {summary && (
-              <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700">
-                ✓ {summary}
-              </span>
-            )}
-            <button
-              onClick={() => setShowLogs((s) => !s)}
-              className="text-xs font-medium text-[#646875] transition hover:text-[#0E0F12]"
-            >
-              {showLogs ? 'Hide logs ▴' : `Logs${log.length ? ` (${log.length})` : ''} ▾`}
+              Reset Data
             </button>
           </div>
         </div>
+
+        <div className="space-y-2 border-t border-[#ECECF2] pt-3">
+          {summary && (
+            <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-[11px] font-medium text-emerald-800">
+              ✓ {summary}
+            </div>
+          )}
+          <button
+            type="button"
+            onClick={() => setShowLogs(true)}
+            className="flex w-full items-center justify-between rounded-xl bg-[#111217] px-3 py-2 text-xs font-medium text-white transition hover:bg-slate-800"
+          >
+            <span>AWS Live Logs</span>
+            <span className="rounded-full bg-white/15 px-2 py-0.5 text-[10px] tabular-nums">{log.length}</span>
+          </button>
+        </div>
       </div>
 
+      {/* Slide-over Live Logs Drawer */}
       {showLogs && (
-        <pre className="mt-3.5 max-h-36 overflow-auto rounded-xl bg-[#111217] p-3 font-mono text-[11px] leading-relaxed text-slate-100">
-          {log.length ? log.join('\n') : 'Click any test above to inspect live AWS Lambda + DynamoDB responses.'}
-        </pre>
+        <div className="fixed inset-0 z-[2000] flex justify-end bg-slate-950/35 backdrop-blur-[1px]" onClick={() => setShowLogs(false)}>
+          <aside
+            className="flex h-full w-full max-w-md flex-col bg-[#111217] text-slate-100 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-white/10 px-4 py-3.5">
+              <div>
+                <h3 className="text-sm font-semibold text-white">AWS Lambda + DynamoDB Logs</h3>
+                <p className="text-[11px] text-slate-400">Live HTTP status codes, lock conflicts &amp; replays</p>
+              </div>
+              <div className="flex items-center gap-2">
+                {log.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setLog([])}
+                    className="rounded-lg border border-white/15 px-2.5 py-1 text-[11px] text-slate-300 hover:bg-white/10"
+                  >
+                    Clear
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setShowLogs(false)}
+                  className="rounded-lg border border-white/15 px-2.5 py-1 text-xs text-slate-200 hover:bg-white/10"
+                  aria-label="Close logs drawer"
+                >
+                  ✕
+                </button>
+              </div>
+            </div>
+            <pre className="flex-1 overflow-auto p-4 font-mono text-[11px] leading-relaxed text-slate-200">
+              {log.length ? log.join('\n') : 'Run 10x Race, Double-Tap, or Mid-Route Reroute to inspect live AWS responses.'}
+            </pre>
+          </aside>
+        </div>
       )}
-    </section>
+    </>
   );
 }

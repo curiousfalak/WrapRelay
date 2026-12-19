@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import type { AppState, Claim } from '../types';
@@ -49,7 +49,6 @@ function shortItem(itemType: Claim['itemType']): string {
 }
 
 export function DispatchMap({ state }: Props) {
-  const [open, setOpen] = useState(true);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const layerRef = useRef<L.LayerGroup | null>(null);
@@ -111,40 +110,46 @@ export function DispatchMap({ state }: Props) {
     return { hubs: [...hubMap.values()], shelters: [...shelterMap.values()], activeClaims: active };
   }, [state]);
 
-  // Initialize Leaflet map once when expanded
+  // Initialize Leaflet map once with keyless OpenStreetMap tiles
   useEffect(() => {
-    if (!open || !containerRef.current || mapRef.current) return;
+    const el = containerRef.current;
+    if (!el || mapRef.current) return;
 
-    const map = L.map(containerRef.current, {
+    const map = L.map(el, {
       center: [28.682, 77.405],
       zoom: 12,
-      zoomControl: true,
-      scrollWheelZoom: false,
+      zoomControl: false,
+      scrollWheelZoom: true,
     });
 
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
-      attribution: '&copy; OpenStreetMap &copy; CARTO',
-      subdomains: 'abcd',
-      maxZoom: 18,
+    L.control.zoom({ position: 'bottomright' }).addTo(map);
+
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; OpenStreetMap contributors',
+      maxZoom: 19,
     }).addTo(map);
 
     layerRef.current = L.layerGroup().addTo(map);
     mapRef.current = map;
     fittedRef.current = false;
 
+    const ro = new ResizeObserver(() => map.invalidateSize());
+    ro.observe(el);
+
     return () => {
+      ro.disconnect();
       map.remove();
       mapRef.current = null;
       layerRef.current = null;
       fittedRef.current = false;
     };
-  }, [open]);
+  }, []);
 
-  // Re-render live hubs, shelters, and animated routes whenever state updates
+  // Re-render live markers & animated delivery vectors whenever state updates
   useEffect(() => {
     const map = mapRef.current;
     const layer = layerRef.current;
-    if (!open || !map || !layer) return;
+    if (!map || !layer) return;
 
     layer.clearLayers();
 
@@ -162,7 +167,6 @@ export function DispatchMap({ state }: Props) {
       boundsPoints.push(pt);
     }
 
-    // Active routes + animated flow + reroute suggestion vectors
     for (const c of activeClaims) {
       const from = coords.get(c.hubId);
       const to = coords.get(c.shelterId);
@@ -170,12 +174,12 @@ export function DispatchMap({ state }: Props) {
 
       const isReroute = c.status === 'REROUTE_REQUIRED';
       const isTransit = c.status === 'IN_TRANSIT';
-      const color = isReroute ? '#d97706' : isTransit ? '#4f46e5' : '#94a3b8';
+      const color = isReroute ? '#d97706' : isTransit ? '#4f46e5' : '#64748b';
 
       L.polyline([from, to], {
         color,
         weight: isTransit || isReroute ? 3.5 : 2,
-        opacity: 0.9,
+        opacity: 0.92,
         dashArray: isTransit || isReroute ? '8 6' : '4 6',
         className: isTransit || isReroute ? 'wraprelay-route-flow' : undefined,
       })
@@ -194,7 +198,7 @@ export function DispatchMap({ state }: Props) {
         icon: L.divIcon({
           className: '',
           iconSize: [0, 0],
-          html: `<div style="transform:translate(-50%,-50%);white-space:nowrap;background:#fff;border:1.5px solid ${color};color:#0f172a;font-size:10px;font-weight:600;padding:1px 7px;border-radius:9999px;box-shadow:0 1px 3px rgba(0,0,0,0.08)">${c.quantity}${shortItem(c.itemType)} · ${c.volunteerId}</div>`,
+          html: `<div style="transform:translate(-50%,-50%);white-space:nowrap;background:#fff;border:1.5px solid ${color};color:#0f172a;font-size:10px;font-weight:600;padding:2px 8px;border-radius:9999px;box-shadow:0 2px 6px rgba(15,23,42,0.12)">${c.quantity}${shortItem(c.itemType)} · ${c.volunteerId}</div>`,
         }),
       }).addTo(layer);
 
@@ -203,7 +207,7 @@ export function DispatchMap({ state }: Props) {
         if (target) {
           L.polyline([to, target], {
             color: '#d97706',
-            weight: 3.5,
+            weight: 4,
             opacity: 0.95,
             dashArray: '6 6',
             className: 'wraprelay-route-flow',
@@ -216,29 +220,28 @@ export function DispatchMap({ state }: Props) {
             icon: L.divIcon({
               className: '',
               iconSize: [0, 0],
-              html: `<div style="transform:translate(-50%,-110%);white-space:nowrap;background:#fffbeb;border:1.5px solid #f59e0b;color:#92400e;font-size:10px;font-weight:700;padding:2px 8px;border-radius:9999px;box-shadow:0 2px 6px rgba(217,119,6,0.18)">⚠ Reroute ${c.excessQty}${shortItem(c.itemType)}${c.suggestedDistanceKm != null ? ` · ${c.suggestedDistanceKm} km` : ''}</div>`,
+              html: `<div style="transform:translate(-50%,-110%);white-space:nowrap;background:#fffbeb;border:1.5px solid #f59e0b;color:#92400e;font-size:10px;font-weight:700;padding:2px 8px;border-radius:9999px;box-shadow:0 2px 8px rgba(217,119,6,0.22)">⚠ Reroute ${c.excessQty}${shortItem(c.itemType)}${c.suggestedDistanceKm != null ? ` · ${c.suggestedDistanceKm} km` : ''}</div>`,
             }),
           }).addTo(layer);
         }
       }
     }
 
-    // Hub markers
     for (const h of hubs) {
       L.marker([h.lat, h.lng], {
         icon: L.divIcon({
           className: '',
           iconSize: [0, 0],
           html: `<div style="transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center">
-            <div style="width:18px;height:18px;border-radius:5px;background:#0f172a;border:2.5px solid #fff;box-shadow:0 2px 6px rgba(15,23,42,0.3);display:grid;place-items:center">
+            <div style="width:20px;height:20px;border-radius:6px;background:#0f172a;border:2.5px solid #fff;box-shadow:0 2px 8px rgba(15,23,42,0.35);display:grid;place-items:center">
               <div style="width:5px;height:5px;border-radius:9999px;background:#fff"></div>
             </div>
-            <div style="margin-top:3px;white-space:nowrap;background:rgba(255,255,255,0.92);padding:1px 6px;border-radius:6px;font-size:10px;font-weight:700;color:#0f172a;border:1px solid #e2e8f0">${h.name} · ${h.blankets}B ${h.jackets}J</div>
+            <div style="margin-top:3px;white-space:nowrap;background:rgba(255,255,255,0.95);padding:2px 7px;border-radius:7px;font-size:10px;font-weight:700;color:#0f172a;border:1px solid #cbd5e1;box-shadow:0 1px 4px rgba(15,23,42,0.1)">${h.name} · ${h.blankets}B ${h.jackets}J</div>
           </div>`,
         }),
       })
         .bindPopup(
-          `<div style="font-size:12px;line-height:1.45;min-width:150px">
+          `<div style="font-size:12px;line-height:1.45;min-width:155px">
             <div style="font-weight:700;color:#0f172a">${h.name}</div>
             <div style="font-size:11px;color:#64748b;margin-bottom:4px">Collection Hub</div>
             <div>Blankets: <b>${h.blankets}</b> avail (${h.reservedBlankets} reserved)</div>
@@ -248,7 +251,6 @@ export function DispatchMap({ state }: Props) {
         .addTo(layer);
     }
 
-    // Shelter markers
     for (const s of shelters) {
       const meta = urgencyMeta(s.urgency);
       const unmetTotal = s.unmetBlankets + s.unmetJackets;
@@ -257,15 +259,15 @@ export function DispatchMap({ state }: Props) {
           className: '',
           iconSize: [0, 0],
           html: `<div style="transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center">
-            <div style="width:22px;height:22px;border-radius:9999px;background:${meta.bg};display:grid;place-items:center;box-shadow:0 1px 4px rgba(0,0,0,0.12)">
-              <div style="width:11px;height:11px;border-radius:9999px;background:${meta.color};border:2px solid #fff"></div>
+            <div style="width:24px;height:24px;border-radius:9999px;background:${meta.bg};display:grid;place-items:center;box-shadow:0 2px 6px rgba(0,0,0,0.15)">
+              <div style="width:12px;height:12px;border-radius:9999px;background:${meta.color};border:2px solid #fff"></div>
             </div>
-            <div style="margin-top:2px;white-space:nowrap;background:rgba(255,255,255,0.92);padding:1px 6px;border-radius:6px;font-size:10px;font-weight:700;color:#0f172a;border:1px solid #e2e8f0">${s.name} · ${unmetTotal > 0 ? `${s.unmetBlankets}B ${s.unmetJackets}J` : 'Done ✓'}</div>
+            <div style="margin-top:3px;white-space:nowrap;background:rgba(255,255,255,0.95);padding:2px 7px;border-radius:7px;font-size:10px;font-weight:700;color:#0f172a;border:1px solid #cbd5e1;box-shadow:0 1px 4px rgba(15,23,42,0.1)">${s.name} · ${unmetTotal > 0 ? `${s.unmetBlankets}B ${s.unmetJackets}J` : 'Done ✓'}</div>
           </div>`,
         }),
       })
         .bindPopup(
-          `<div style="font-size:12px;line-height:1.45;min-width:160px">
+          `<div style="font-size:12px;line-height:1.45;min-width:165px">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
               <span style="font-weight:700;color:#0f172a">${s.name}</span>
               <span style="font-size:10px;font-weight:600;padding:1px 6px;border-radius:9999px;background:${meta.bg};color:${meta.color}">${meta.label}</span>
@@ -278,83 +280,75 @@ export function DispatchMap({ state }: Props) {
     }
 
     if (!fittedRef.current && boundsPoints.length > 0) {
-      map.fitBounds(L.latLngBounds(boundsPoints), { padding: [36, 48], maxZoom: 13 });
+      map.fitBounds(L.latLngBounds(boundsPoints), { padding: [54, 54], maxZoom: 13 });
       fittedRef.current = true;
     }
-  }, [open, hubs, shelters, activeClaims]);
+  }, [hubs, shelters, activeClaims]);
 
   const recenter = () => {
     const map = mapRef.current;
     if (!map) return;
-    const pts: L.LatLngTuple[] = [...hubs.map((h): L.LatLngTuple => [h.lat, h.lng]), ...shelters.map((s): L.LatLngTuple => [s.lat, s.lng])];
-    if (pts.length > 0) map.fitBounds(L.latLngBounds(pts), { padding: [36, 48], maxZoom: 13 });
+    const pts: L.LatLngTuple[] = [
+      ...hubs.map((h): L.LatLngTuple => [h.lat, h.lng]),
+      ...shelters.map((s): L.LatLngTuple => [s.lat, s.lng]),
+    ];
+    if (pts.length > 0) map.fitBounds(L.latLngBounds(pts), { padding: [54, 54], maxZoom: 13 });
   };
 
   const rerouteCount = activeClaims.filter((c) => c.status === 'REROUTE_REQUIRED').length;
   const inTransitCount = activeClaims.filter((c) => c.status === 'IN_TRANSIT').length;
 
   return (
-    <section className="rounded-2xl border border-[#E4E4EA] bg-white px-5 py-3.5 shadow-[0_1px_2px_rgba(0,0,0,0.02)]">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2.5">
-          <h2 className="text-[11px] font-semibold uppercase tracking-wider text-[#646875]">
-            Live Dispatch Map · Ghaziabad
-          </h2>
-          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
+    <div className="wraprelay-leaflet relative h-full w-full min-h-[380px]">
+      <div ref={containerRef} className="h-full w-full min-h-[380px]" />
+
+      {/* Floating Top-Left Live HUD */}
+      <div className="pointer-events-none absolute left-4 top-4 z-[400] flex flex-wrap items-center gap-2">
+        <div className="pointer-events-auto flex items-center gap-2 rounded-xl border border-slate-200/90 bg-white/92 px-3 py-1.5 shadow-sm backdrop-blur-md">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-[#0E0F12]">Ghaziabad Dispatch</span>
+          <span className="h-3 w-px bg-slate-200" />
+          <span className="text-[11px] font-medium text-[#646875]">
             {hubs.length} Hubs · {shelters.length} Shelters
           </span>
-          {inTransitCount > 0 && (
-            <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-medium text-indigo-700">
-              {inTransitCount} In Transit
-            </span>
-          )}
-          {rerouteCount > 0 && (
-            <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
-              ⚠ {rerouteCount} Reroute Suggested
-            </span>
-          )}
         </div>
-
-        <div className="flex items-center gap-3.5 text-[11px] text-[#646875]">
-          <span className="hidden items-center gap-1.5 sm:inline-flex">
-            <span className="inline-block h-2.5 w-2.5 rounded-sm bg-slate-900" /> Hub
+        {inTransitCount > 0 && (
+          <span className="rounded-xl border border-indigo-200 bg-indigo-50/95 px-2.5 py-1.5 text-[11px] font-semibold text-indigo-700 shadow-xs backdrop-blur-md">
+            {inTransitCount} In Transit
           </span>
-          <span className="hidden items-center gap-1.5 sm:inline-flex">
-            <span className="inline-block h-2.5 w-2.5 rounded-full bg-rose-600" /> Critical
+        )}
+        {rerouteCount > 0 && (
+          <span className="rounded-xl border border-amber-300 bg-amber-50/95 px-2.5 py-1.5 text-[11px] font-semibold text-amber-900 shadow-xs backdrop-blur-md">
+            ⚠ {rerouteCount} Reroute Needed
           </span>
-          <span className="hidden items-center gap-1.5 sm:inline-flex">
-            <span className="inline-block h-2.5 w-2.5 rounded-full bg-amber-600" /> Urgent
-          </span>
-          <span className="hidden items-center gap-1.5 sm:inline-flex">
-            <span className="inline-block h-0.5 w-4 border-t-2 border-dashed border-indigo-600" /> In Transit
-          </span>
-          <span className="hidden items-center gap-1.5 sm:inline-flex">
-            <span className="inline-block h-0.5 w-4 border-t-2 border-dashed border-amber-500" /> Reroute
-          </span>
-          {open && (
-            <button
-              type="button"
-              onClick={recenter}
-              className="rounded-full border border-[#E4E4EA] px-2.5 py-0.5 text-[11px] font-medium text-[#0E0F12] hover:bg-[#F7F7F9]"
-            >
-              Recenter
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => setOpen((v) => !v)}
-            className="text-xs font-medium text-[#646875] hover:text-[#0E0F12]"
-          >
-            {open ? 'Hide map ▴' : 'Show map ▾'}
-          </button>
-        </div>
+        )}
       </div>
 
-      {open && (
-        <div className="wraprelay-leaflet relative z-0 mt-3 overflow-hidden rounded-xl border border-[#E4E4EA]">
-          <div ref={containerRef} className="h-[260px] w-full" />
-        </div>
-      )}
-    </section>
+      {/* Floating Bottom-Left Legend & Recenter */}
+      <div className="absolute bottom-4 left-4 z-[400] flex flex-wrap items-center gap-3 rounded-xl border border-slate-200/90 bg-white/92 px-3 py-1.5 text-[11px] text-[#646875] shadow-sm backdrop-blur-md">
+        <span className="inline-flex items-center gap-1.5">
+          <span className="inline-block h-2.5 w-2.5 rounded-sm bg-slate-900" /> Hub
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="inline-block h-2.5 w-2.5 rounded-full bg-rose-600" /> Critical
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="inline-block h-2.5 w-2.5 rounded-full bg-amber-600" /> Urgent
+        </span>
+        <span className="hidden items-center gap-1.5 sm:inline-flex">
+          <span className="inline-block h-0.5 w-4 border-t-2 border-dashed border-indigo-600" /> In Transit
+        </span>
+        <span className="hidden items-center gap-1.5 sm:inline-flex">
+          <span className="inline-block h-0.5 w-4 border-t-2 border-dashed border-amber-500" /> Reroute
+        </span>
+        <span className="h-3 w-px bg-slate-200" />
+        <button
+          type="button"
+          onClick={recenter}
+          className="font-semibold text-[#0E0F12] transition hover:text-indigo-600"
+        >
+          Recenter
+        </button>
+      </div>
+    </div>
   );
 }
