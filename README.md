@@ -1,4 +1,4 @@
-# WrapRelay (Blanket Run)
+# WrapRelay
 
 **WrapRelay** helps winter volunteer groups turn donated blankets and jackets into accurate shelter deliveries. It shows what each collection hub has in stock, what nearby shelters need, and which pickups volunteers have claimed—in real time.
 
