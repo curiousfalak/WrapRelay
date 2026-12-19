@@ -67,3 +67,16 @@ export interface AppState {
 export const ROLES = ['Aarav', 'Meera', 'Shelter Alpha'] as const;
 export type Role = (typeof ROLES)[number];
 export const isVolunteer = (role: Role): boolean => role !== 'Shelter Alpha';
+
+export type PanelTab = 'dispatch' | 'shelters' | 'pickups';
+
+export interface ActivityEntry {
+  id: string;
+  time: string;
+  title: string;
+  status?: number;
+  ms?: number;
+  replayed?: boolean;
+  detail?: string;
+  tone: 'ok' | 'warn' | 'info' | 'err';
+}
