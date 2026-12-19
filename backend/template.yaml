@@ -319,63 +319,6 @@ Resources:
       ComparisonOperator: GreaterThanOrEqualToThreshold
       TreatMissingData: notBreaching
 
-  OpsDashboard:
-    Type: AWS::CloudWatch::Dashboard
-    Properties:
-      DashboardName: !Sub '${AWS::StackName}-ops'
-      DashboardBody: !Sub |
-        {
-          "widgets": [
-            {
-              "type": "metric",
-              "width": 12,
-              "height": 6,
-              "properties": {
-                "title": "HTTP API Requests & Errors",
-                "region": "${AWS::Region}",
-                "period": 60,
-                "stat": "Sum",
-                "metrics": [
-                  ["AWS/ApiGateway", "Count", "ApiId", "${Api}", "Stage", "$default"],
-                  [".", "4xx", ".", ".", ".", "."],
-                  [".", "5xx", ".", ".", ".", "."]
-                ]
-              }
-            },
-            {
-              "type": "metric",
-              "width": 12,
-              "height": 6,
-              "properties": {
-                "title": "HTTP API Latency (ms)",
-                "region": "${AWS::Region}",
-                "period": 60,
-                "stat": "p95",
-                "metrics": [
-                  ["AWS/ApiGateway", "Latency", "ApiId", "${Api}", "Stage", "$default"]
-                ]
-              }
-            },
-            {
-              "type": "metric",
-              "width": 24,
-              "height": 6,
-              "properties": {
-                "title": "Claim & Reroute Lambda Invocations / Errors",
-                "region": "${AWS::Region}",
-                "period": 60,
-                "stat": "Sum",
-                "metrics": [
-                  ["AWS/Lambda", "Invocations", "FunctionName", "${ClaimBundleFunction}"],
-                  [".", "Errors", ".", "."],
-                  [".", "Invocations", ".", "${RerouteClaimFunction}"],
-                  [".", "Errors", ".", "."]
-                ]
-              }
-            }
-          ]
-        }
-
 Outputs:
   ApiUrl:
     Value: !Sub 'https://${Api}.execute-api.${AWS::Region}.${AWS::URLSuffix}'
