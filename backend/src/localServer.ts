@@ -4,6 +4,7 @@ import { makeEvent } from './lib/event';
 import type { Handler } from './lib/http';
 import { ensureTables } from './lib/localTables';
 import { handler as claimBundle } from './handlers/claimBundle';
+import { handler as manageOps } from './handlers/manageOps';
 import { handler as rerouteClaim } from './handlers/rerouteClaim';
 import { handler as updateNeed } from './handlers/updateNeed';
 import { handler as updateStatus } from './handlers/updateStatus';
@@ -22,6 +23,9 @@ const ROUTES: Route[] = [
   { method: 'PATCH', pattern: '/claim/{id}/status', handler: updateStatus },
   { method: 'PATCH', pattern: '/shelter/{id}/need', handler: updateNeed },
   { method: 'POST', pattern: '/claim/{id}/reroute', handler: rerouteClaim },
+  { method: 'POST', pattern: '/hubs/{id}/intake', handler: manageOps },
+  { method: 'POST', pattern: '/hubs', handler: manageOps },
+  { method: 'POST', pattern: '/shelters', handler: manageOps },
   { method: 'POST', pattern: '/reset', handler: resetDemo },
   { method: 'POST', pattern: '/demo/expire-claim/{id}', handler: resetDemo },
 ];

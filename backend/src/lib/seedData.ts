@@ -1,8 +1,8 @@
 import { BatchWriteCommand } from '@aws-sdk/lib-dynamodb';
 import { ddb, scanAll, TABLES } from './db';
-import { ITEM_TYPES, type Hub, type ItemType, type Shelter } from './schemas';
+import { ITEM_TYPES, LEDGER_HUB_ID, type Hub, type ItemType, type LedgerItem, type Shelter } from './schemas';
 
-const CITY_ID = 'gzb';
+export const CITY_ID = 'gzb';
 
 const HUBS = [
   { hubId: 'hub-north', hubName: 'North Hub', lat: 28.7041, lng: 77.4145, stock: { BLANKET: 10, JACKET: 8 } },
@@ -16,6 +16,15 @@ const SHELTERS = [
 ] as const;
 
 export const SEED_TOTALS: Record<ItemType, number> = { BLANKET: 16, JACKET: 12 };
+
+export function buildLedger(now = Date.now()): LedgerItem[] {
+  return ITEM_TYPES.map((type) => ({
+    hubId: LEDGER_HUB_ID,
+    itemType: type,
+    expectedTotal: SEED_TOTALS[type],
+    updatedAt: now,
+  }));
+}
 
 export function buildSeed(now = Date.now()): { hubs: Hub[]; shelters: Shelter[] } {
   const hubs: Hub[] = [];
@@ -88,7 +97,8 @@ async function wipeTable(table: string, keys: string[]): Promise<void> {
 export async function resetAndSeed(now = Date.now()): Promise<void> {
   for (const { table, keys } of TABLE_KEYS) await wipeTable(table, keys);
   const { hubs, shelters } = buildSeed(now);
+  const ledger = buildLedger(now);
   const put = (item: object): Write => ({ PutRequest: { Item: item as Record<string, unknown> } });
-  await batchWrite(TABLES.hubs, hubs.map(put));
+  await batchWrite(TABLES.hubs, [...hubs, ...ledger].map(put));
   await batchWrite(TABLES.shelters, shelters.map(put));
 }

@@ -122,6 +122,9 @@ Resources:
   ResetDemoLogs:
     Type: AWS::Logs::LogGroup
     Properties: { RetentionInDays: 7 }
+  ManageOpsLogs:
+    Type: AWS::Logs::LogGroup
+    Properties: { RetentionInDays: 7 }
 
   GetStateFunction:
     Type: AWS::Serverless::Function
@@ -284,6 +287,37 @@ Resources:
         ExpireClaim:
           Type: HttpApi
           Properties: { ApiId: !Ref Api, Method: POST, Path: '/demo/expire-claim/{id}' }
+
+  ManageOpsFunction:
+    Type: AWS::Serverless::Function
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        Format: esm
+        Target: es2022
+        Minify: true
+        Sourcemap: false
+        OutExtension:
+          - .js=.mjs
+        External: ["@aws-sdk/*"]
+        EntryPoints: [src/handlers/manageOps.ts]
+    Properties:
+      Handler: manageOps.handler
+      CodeUri: ./
+      LoggingConfig: { LogGroup: !Ref ManageOpsLogs, LogFormat: JSON }
+      Policies:
+        - DynamoDBCrudPolicy: { TableName: !Ref HubsTable }
+        - DynamoDBCrudPolicy: { TableName: !Ref SheltersTable }
+      Events:
+        Intake:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: POST, Path: '/hubs/{id}/intake' }
+        CreateHub:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: POST, Path: /hubs }
+        CreateShelter:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: POST, Path: /shelters }
 
   Api5xxAlarm:
     Type: AWS::CloudWatch::Alarm
