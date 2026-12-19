@@ -113,6 +113,7 @@ export const rerouteRequestSchema = z.strictObject({
 export const intakeRequestSchema = z.strictObject({
   itemType,
   qty,
+  action: z.enum(['ADD', 'REMOVE']).default('ADD'),
 });
 
 export const createHubRequestSchema = z.strictObject({

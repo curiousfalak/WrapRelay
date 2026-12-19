@@ -148,4 +148,26 @@ describe('Coordinator operations (atomic intake & dynamic hub/shelter registrati
     expect((await postHub({ hubName: 'A', lat: 28.6, lng: 77.4, blankets: 1, jackets: 1 })).status).toBe(400);
     expect((await postShelter({ shelterName: 'Delta', lat: 28.6, lng: 77.4, urgency: 9, blankets: 1, jackets: 1 })).status).toBe(400);
   });
+
+  it('removes stock from a hub atomically and updates global totals without drift', async () => {
+    const res = await postIntake('hub-north', { itemType: 'BLANKET', qty: 3, action: 'REMOVE' });
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ ok: true, hubId: 'hub-north', itemType: 'BLANKET', action: 'REMOVE', removedQty: 3, delta: -3 });
+
+    const state = await getStateBody();
+    const north = state.hubs.find((h: any) => h.hubId === 'hub-north' && h.itemType === 'BLANKET');
+    expect(north.availableQty).toBe(7);
+    expect(state.invariants.BLANKET).toMatchObject({ total: 13, expectedTotal: 13, available: 13, balanced: true });
+  });
+
+  it('prevents negative inventory when removing more stock than available', async () => {
+    const res = await postIntake('hub-south', { itemType: 'JACKET', qty: 99, action: 'REMOVE' });
+    expect(res.status).toBe(409);
+    expect(res.body.error).toBe('INSUFFICIENT_STOCK');
+
+    const state = await getStateBody();
+    const south = state.hubs.find((h: any) => h.hubId === 'hub-south' && h.itemType === 'JACKET');
+    expect(south.availableQty).toBe(4);
+    expect(state.invariants.JACKET).toMatchObject({ total: 12, expectedTotal: 12, available: 12, balanced: true });
+  });
 });
