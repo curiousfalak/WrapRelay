@@ -1,4 +1,4 @@
-```markdown
+
 # WrapRelay
 
 A serverless winter aid inventory and volunteer dispatch app built on AWS. WrapRelay tracks collection hub stock, shelter demand, and active volunteer pickups in near real time—preventing double-booking and handling mid-route shelter changes atomically.
