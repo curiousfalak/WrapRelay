@@ -8,6 +8,7 @@ export const CLAIM_STATUSES = ['RESERVED', 'IN_TRANSIT', 'DELIVERED', 'RELEASED'
 export type ClaimStatus = (typeof CLAIM_STATUSES)[number];
 
 export const LEASE_SECONDS = 30 * 60;
+export const LEDGER_HUB_ID = 'META#LEDGER';
 
 export const ALLOWED_TRANSITIONS: Record<ClaimStatus, readonly ClaimStatus[]> = {
   RESERVED: ['IN_TRANSIT', 'RELEASED'],
@@ -27,6 +28,13 @@ export interface Hub {
   availableQty: number;
   reservedQty: number;
   version: number;
+  updatedAt: number;
+}
+
+export interface LedgerItem {
+  hubId: typeof LEDGER_HUB_ID;
+  itemType: ItemType;
+  expectedTotal: number;
   updatedAt: number;
 }
 
@@ -71,6 +79,7 @@ export const unmetQty = (s: Pick<Shelter, 'requestedQty' | 'allocatedQty' | 'del
 
 const itemType = z.enum(ITEM_TYPES);
 const qty = z.number().int().positive().max(1000);
+const nonNegQty = z.number().int().min(0).max(1000);
 const version = z.number().int().min(0);
 
 export const claimRequestSchema = z.strictObject({
@@ -101,10 +110,35 @@ export const rerouteRequestSchema = z.strictObject({
   rerouteQty: qty.optional(),
 });
 
+export const intakeRequestSchema = z.strictObject({
+  itemType,
+  qty,
+});
+
+export const createHubRequestSchema = z.strictObject({
+  hubName: z.string().trim().min(2).max(60),
+  lat: z.number().min(-90).max(90),
+  lng: z.number().min(-180).max(180),
+  blankets: nonNegQty,
+  jackets: nonNegQty,
+});
+
+export const createShelterRequestSchema = z.strictObject({
+  shelterName: z.string().trim().min(2).max(60),
+  lat: z.number().min(-90).max(90),
+  lng: z.number().min(-180).max(180),
+  urgency: z.number().int().min(1).max(5),
+  blankets: nonNegQty,
+  jackets: nonNegQty,
+});
+
 export type ClaimRequest = z.infer<typeof claimRequestSchema>;
 export type StatusRequest = z.infer<typeof statusRequestSchema>;
 export type NeedRequest = z.infer<typeof needRequestSchema>;
 export type RerouteRequest = z.infer<typeof rerouteRequestSchema>;
+export type IntakeRequest = z.infer<typeof intakeRequestSchema>;
+export type CreateHubRequest = z.infer<typeof createHubRequestSchema>;
+export type CreateShelterRequest = z.infer<typeof createShelterRequestSchema>;
 
 export function canonicalize(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(canonicalize);
