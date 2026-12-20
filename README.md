@@ -3,7 +3,7 @@
 A serverless winter aid inventory and volunteer dispatch app built on AWS. WrapRelay tracks collection hub stock, shelter demand, and active volunteer pickups in near real time—preventing double-booking and handling mid-route shelter changes atomically.
 
 > **Live App:** [https://wraprelay.amplify.app](https://wraprelay.amplify.app)  
-> **Demo Video (< 3 min):** `https://youtu.be/-GmsUogrhHY?si=4JPw4oUiUdfUwpAy`  
+> > **Demo Video (< 3 min):** [https://youtu.be/-GmsUogrhHY](https://youtu.be/-GmsUogrhHY)
 > **Built With:** AWS Amplify · API Gateway · 7 ARM64 Lambdas · 4 DynamoDB Tables · 64 Automated Tests
 
 ## Screenshots
