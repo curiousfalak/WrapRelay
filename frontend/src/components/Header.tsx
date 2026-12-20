@@ -117,7 +117,7 @@ export function Header({ state, role, onRole, onOpenManage, online }: Props) {
       </div>
 
       {/* Right: + Manage + ACT AS role switcher */}
-      <div className="flex items-center gap-2">
+      <div className="flex w-full min-w-0 items-center gap-2 sm:w-auto">
         <button
           type="button"
           onClick={onOpenManage}
@@ -128,7 +128,7 @@ export function Header({ state, role, onRole, onOpenManage, online }: Props) {
         </button>
 
         <div
-          className="inline-flex items-center gap-1 rounded-full border border-[#E6E7EC] bg-[#F4F5F7] p-1"
+          className="inline-flex min-w-0 max-w-full items-center gap-1 overflow-x-auto rounded-full border border-[#E6E7EC] bg-[#F4F5F7] p-1"
           role="tablist"
           aria-label="Act as role"
         >

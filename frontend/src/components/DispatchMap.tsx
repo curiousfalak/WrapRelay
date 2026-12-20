@@ -435,7 +435,7 @@ export function DispatchMap({ state, onSelectHub, onSelectShelter, onSelectClaim
   };
 
   return (
-    <div className="relative h-[360px] w-full flex-1 bg-[#F1F3F5] lg:h-full">
+    <div className="relative h-[360px] min-h-[360px] w-full shrink-0 bg-[#F1F3F5] lg:h-full lg:min-h-0 lg:flex-1">
       <div ref={containerRef} className="h-full w-full" aria-label="Ghaziabad dispatch map" />
 
       {/* Top-left floating badge */}
